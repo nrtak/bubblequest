@@ -161,7 +161,8 @@ final class FestivalProjectTests: XCTestCase {
         try withScene(configure: { progress in
             for index in 0..<36 { progress.recordVictory(index: index, score: 100, stars: 1) }
         }) { scene, profiles in
-            scene.handleMenu(["start-adventure"])
+            XCTAssertNotNil(scene.childNode(withName: "//courtyard-home"))
+            scene.handleMenu(["courtyard-levels"])
             scene.handleMenu(["project-site-1-2"])
             XCTAssertNil(scene.childNode(withName: "//project-play"))
             XCTAssertNil(scene.childNode(withName: "//project-continue"))
@@ -182,6 +183,168 @@ final class FestivalProjectTests: XCTestCase {
             scene.handleMenu(["briefing-back"])
             let play = try XCTUnwrap(scene.childNode(withName: "//continue-stop"))
             XCTAssertTrue(play.children.compactMap { ($0 as? SKLabelNode)?.text }.contains("Play level 37"))
+        }
+    }
+
+    @MainActor
+    func testCourtyardHomeAtLevel37SeparatesPlayFromOptionalVisits() throws {
+        try withScene(configure: { progress in
+            for index in 0..<36 { progress.recordVictory(index: index, score: 100, stars: 1) }
+        }) { scene, profiles in
+            let home = try XCTUnwrap(scene.childNode(withName: "//courtyard-home"))
+            XCTAssertNotNil(home.childNode(withName: "//project-construction-stage-3"))
+            XCTAssertNotNil(home.childNode(withName: "courtyard-pinwheel"))
+            XCTAssertNil(home.childNode(withName: "//map-route"))
+            let play = try XCTUnwrap(home.childNode(withName: "continue-stop"))
+            XCTAssertTrue(play.children.compactMap { ($0 as? SKLabelNode)?.text }.contains("Play level 37"))
+            let ren = try XCTUnwrap(home.childNode(withName: "courtyard-ren-standing") as? SKSpriteNode)
+            XCTAssertNotNil(UIImage(named: "festival-ren-standing"))
+            let body = scene.convert(CGPoint(x: ren.frame.midX, y: ren.frame.midY), from: home)
+            let bodyHits = scene.interactionNames(at: body)
+            XCTAssertTrue(bodyHits.contains("courtyard-ren-standing"))
+            XCTAssertFalse(bodyHits.contains("courtyard-quest"))
+            scene.handleMenu(bodyHits)
+            XCTAssertNotNil(scene.childNode(withName: "//courtyard-home"))
+            let quest = try XCTUnwrap(home.childNode(withName: "courtyard-quest"))
+            XCTAssertLessThan(quest.frame.maxY, ren.frame.minY)
+            XCTAssertLessThan(play.frame.maxX, quest.frame.minX)
+            let questHits = scene.interactionNames(at: scene.convert(quest.position, from: home))
+            XCTAssertTrue(questHits.contains("courtyard-quest"))
+            scene.handleMenu(questHits)
+            XCTAssertNotNil(scene.childNode(withName: "//quest-accept"))
+            scene.handleMenu(["quest-dialogue-back"])
+            scene.handleMenu(["album-open"])
+            scene.handleMenu(["album-back"])
+            XCTAssertNotNil(scene.childNode(withName: "//courtyard-home"))
+            scene.handleMenu(["courtyard-levels"])
+            XCTAssertNotNil(scene.childNode(withName: "//level-20"))
+            scene.handleMenu(["courtyard-return"])
+            scene.handleMenu(["continue-stop"])
+            XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
+            scene.handleMenu(["briefing-back"])
+            XCTAssertNotNil(scene.childNode(withName: "//courtyard-home"))
+            let progress = profiles.makeProgress()
+            XCTAssertEqual(progress.lives(for: 36).available, 5)
+            XCTAssertNil(progress.checkpoint)
+            XCTAssertFalse(progress.adventure.accepted(try XCTUnwrap(FestivalQuest.all.first { $0.id == "pinwheels" })))
+        }
+    }
+
+    @MainActor
+    func testLaterPlayerCanRevisitFinishedPavilionAndContinueTheirOwnLevel() throws {
+        try withScene(configure: { progress in
+            for index in 0..<42 { progress.recordVictory(index: index, score: 120, stars: 2) }
+        }) { scene, profiles in
+            scene.handleMenu(["start-continue"]); scene.handleMenu(["map-extras"])
+            XCTAssertNotNil(scene.childNode(withName: "//visit-summer-courtyard"))
+            scene.handleMenu(["visit-summer-courtyard"])
+            XCTAssertNotNil(scene.childNode(withName: "//project-construction-stage-4"))
+            scene.handleMenu(["continue-stop"])
+            let card = try XCTUnwrap(scene.childNode(withName: "//level-briefing-card"))
+            let overlay = try XCTUnwrap(card.parent)
+            XCTAssertTrue(overlay.children.compactMap { ($0 as? SKLabelNode)?.text }.contains("Level 43"))
+            XCTAssertEqual(profiles.makeProgress().currentLevel, 42)
+            scene.handleMenu(["briefing-back"])
+            XCTAssertNotNil(scene.childNode(withName: "//map-route"))
+        }
+    }
+
+    @MainActor
+    func testCourtyardMilestoneGrowsPavilionAfterSavedLevel25() throws {
+        try withScene(configure: { progress in
+            for index in 0..<24 { progress.recordVictory(index: index, score: 100, stars: 1) }
+            for buddy in Companion.all where progress.unlocked(buddy) { progress.welcome(buddy) }
+            let board = BubbleBoard(bubbles: [Cell(row: 0, column: 3): 0, Cell(row: 0, column: 4): 0])
+            progress.save(GameCheckpoint(level: 24, board: board, shots: 8, score: 0, current: 0, next: 0,
+                                         bag: [0], rainbow: 1, bomb: 1, play: QuestPlay(), goal: PuzzleGoal()))
+        }) { scene, profiles in
+            XCTAssertNotNil(scene.childNode(withName: "//project-construction-stage-0"))
+            scene.handleMenu(["continue-stop"]); scene.handleMenu(["briefing-play"])
+            scene.launchShot(angle: 0); scene.setActive(false); scene.setActive(true)
+            scene.handleMenu(["result-next"])
+            XCTAssertNotNil(scene.childNode(withName: "//courtyard-home"))
+            XCTAssertNotNil(scene.childNode(withName: "//project-construction-stage-1"))
+            XCTAssertEqual(profiles.makeProgress().currentLevel, 25)
+        }
+    }
+
+    @MainActor
+    func testAcceptingRensQuestResumesTheSameTry() throws {
+        let board = BubbleBoard(bubbles: [Cell(row: 0, column: 3): 0, Cell(row: 0, column: 4): 0])
+        try withScene(configure: { progress in
+            for index in 0..<33 { progress.recordVictory(index: index, score: 100, stars: 1) }
+            XCTAssertTrue(progress.takeTry(for: 33, challenge: false))
+            progress.save(GameCheckpoint(level: 33, board: board, shots: 7, score: 125, current: 0, next: 0,
+                                         bag: [0], rainbow: 1, bomb: 0, play: QuestPlay(), shotsFired: 2, goal: PuzzleGoal()))
+        }) { scene, profiles in
+            scene.handleMenu(["courtyard-quest"]); scene.handleMenu(["quest-accept"])
+            XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
+            scene.handleMenu(["briefing-play"])
+            scene.setActive(false)
+            let progress = profiles.makeProgress()
+            let saved = try XCTUnwrap(progress.checkpoint)
+            XCTAssertEqual(saved.board?.bubbles, board.bubbles)
+            XCTAssertEqual(saved.shots, 7)
+            XCTAssertEqual(saved.score, 125)
+            XCTAssertEqual(saved.shotsFired, 2)
+            XCTAssertTrue(saved.hasStartedTry)
+            XCTAssertEqual(progress.lives(for: 33).available, 4)
+        }
+    }
+
+    @MainActor
+    func testLanternMilestoneKeepsRensQuestRewardAvailable() throws {
+        let quest = try XCTUnwrap(FestivalQuest.all.first { $0.id == "pinwheels" })
+        try withScene(configure: { progress in
+            for index in 0..<34 { progress.recordVictory(index: index, score: 100, stars: 1) }
+            progress.adventure.accept(quest, unlockedLevel: 34)
+            var play = QuestPlay()
+            play.bounces = 1
+            play.dropped = 1
+            for level in [30, 32] {
+                progress.adventure.recordWin(level: level, play: play, completedLevels: 34)
+            }
+            let board = BubbleBoard(bubbles: [Cell(row: 0, column: 3): 0, Cell(row: 0, column: 4): 0])
+            progress.save(GameCheckpoint(level: 34, board: board, shots: 8, score: 0, current: 0, next: 0,
+                                         bag: [0], rainbow: 1, bomb: 1, play: play, goal: PuzzleGoal()))
+        }) { scene, profiles in
+            scene.handleMenu(["continue-stop"]); scene.handleMenu(["briefing-play"])
+            scene.launchShot(angle: 0); scene.setActive(false); scene.setActive(true)
+            func title(_ name: String) -> String? {
+                scene.childNode(withName: "//" + name)?.children.compactMap { ($0 as? SKLabelNode)?.text }.first
+            }
+            XCTAssertEqual(title("result-next"), "Light the lanterns")
+            scene.handleMenu(["result-next"])
+            XCTAssertNotNil(scene.childNode(withName: "//project-construction-stage-3"))
+            XCTAssertEqual(title("courtyard-quest"), "Collect reward")
+            let spins = profiles.makeProgress().adventure.availableSpins
+            scene.handleMenu(["courtyard-quest"])
+            XCTAssertNotNil(scene.childNode(withName: "//quest-earned-reward"))
+            scene.handleMenu(["quest-dialogue-back"])
+            XCTAssertEqual(title("courtyard-quest"), "Ren’s quest")
+            XCTAssertFalse(profiles.makeProgress().adventure.hasPendingReward(quest))
+            XCTAssertEqual(profiles.makeProgress().adventure.availableSpins, spins)
+        }
+    }
+
+    @MainActor
+    func testOrdinaryCourtyardWinOpensNextObjectiveDirectly() throws {
+        try withScene(configure: { progress in
+            for index in 0..<32 { progress.recordVictory(index: index, score: 100, stars: 1) }
+            for buddy in Companion.all where progress.unlocked(buddy) { progress.welcome(buddy) }
+            let board = BubbleBoard(bubbles: [Cell(row: 0, column: 3): 0, Cell(row: 0, column: 4): 0])
+            progress.save(GameCheckpoint(level: 32, board: board, shots: 8, score: 0, current: 0, next: 0,
+                                         bag: [0], rainbow: 1, bomb: 1, play: QuestPlay(), goal: PuzzleGoal()))
+        }) { scene, profiles in
+            scene.handleMenu(["continue-stop"]); scene.handleMenu(["briefing-play"])
+            scene.launchShot(angle: 0); scene.setActive(false); scene.setActive(true)
+            let next = try XCTUnwrap(scene.childNode(withName: "//result-next"))
+            XCTAssertTrue(next.children.contains { ($0 as? SKLabelNode)?.text == "Next level" })
+            scene.handleMenu(["result-next"])
+            XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
+            XCTAssertEqual(profiles.makeProgress().lives(for: 33).available, 5)
+            scene.handleMenu(["briefing-back"])
+            XCTAssertNotNil(scene.childNode(withName: "//courtyard-home"))
         }
     }
 

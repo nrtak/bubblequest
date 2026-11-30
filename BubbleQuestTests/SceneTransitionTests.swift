@@ -276,6 +276,13 @@ final class SceneTransitionTests: XCTestCase {
         scene.handleMenu(["buddy-later"]); scene.handleMenu(["briefing-play"])
         XCTAssertNotNil(scene.childNode(withName: "//quest-style-0"))
         XCTAssertEqual(profiles.makeProgress().completedCount, 20)
+        scene.handleMenu(["quest-garden"])
+        let gardenExit = try XCTUnwrap(scene.childNode(withName: "//activity-back"))
+        XCTAssertTrue(gardenExit.children.contains { ($0 as? SKLabelNode)?.text == "See the celebration" })
+        scene.handleMenu(["activity-back"])
+        XCTAssertNotNil(scene.childNode(withName: "//project-continue"))
+        scene.handleMenu(["project-continue"])
+        XCTAssertNil(scene.childNode(withName: "//quest-style-0"))
     }
 
     @MainActor

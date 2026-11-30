@@ -117,6 +117,7 @@ final class AdventureProgress {
         var bombGifts = 0
         var dailyRewards: Set<String>?
         var projectRewards: Set<Int>?
+        var pendingQuestRewards: Set<String>?
         var lastPrize: FestivalPrize?
     }
     private let defaults: UserDefaults
@@ -136,6 +137,14 @@ final class AdventureProgress {
     func accepted(_ quest: FestivalQuest) -> Bool { state.accepted.contains(quest.id) }
     func count(_ quest: FestivalQuest) -> Int { min(quest.steps.count, state.wins[quest.id]?.count ?? 0) }
     func completed(_ quest: FestivalQuest) -> Bool { count(quest) == quest.steps.count }
+    func hasPendingReward(_ quest: FestivalQuest) -> Bool {
+        state.pendingQuestRewards?.contains(quest.id) == true
+    }
+    func acknowledgeReward(_ quest: FestivalQuest) {
+        guard hasPendingReward(quest) else { return }
+        state.pendingQuestRewards?.remove(quest.id)
+        save()
+    }
     func available(_ quest: FestivalQuest, unlockedLevel: Int) -> Bool {
         accepted(quest) || unlockedLevel >= quest.unlockLevel
     }
@@ -225,6 +234,9 @@ final class AdventureProgress {
             if completed(quest) { newlyFinished.append(quest) }
         }
         if newlyFinished.contains(where: { $0.id == "toy" }) { state.pins.insert(.starPin); state.equippedPin = .starPin }
+        if !newlyFinished.isEmpty {
+            state.pendingQuestRewards = (state.pendingQuestRewards ?? []).union(newlyFinished.map(\.id))
+        }
         save(); return newlyFinished
     }
     func draw<R: RandomNumberGenerator>(using random: inout R) -> FestivalPrize? {

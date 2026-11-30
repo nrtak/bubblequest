@@ -25,6 +25,8 @@ final class FestivalClarityTests: XCTestCase {
             XCTAssertEqual(progress.unlockQuestProgress(mei), "Hana's delivery 0/3")
             scene.handleMenu(["start-adventure"])
             XCTAssertNil(scene.childNode(withName: "//courtyard-welcome-explore"))
+            scene.handleMenu(["courtyard-levels"])
+            scene.handleMenu(["map-extras"])
             scene.handleMenu(["friends"])
             scene.handleMenu(["friend-mei"])
             XCTAssertNotNil(scene.childNode(withName: "//companion-preview-portrait"))

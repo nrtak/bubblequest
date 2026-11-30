@@ -154,7 +154,7 @@ final class FestivalEventTests: XCTestCase {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
-        scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
+        scene.handleMenu([scene.childNode(withName: "//courtyard-home") == nil ? "start-continue" : "continue-stop"]); scene.handleMenu(["briefing-play"])
         try check(scene, progress)
     }
 }

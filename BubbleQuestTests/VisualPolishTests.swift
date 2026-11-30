@@ -12,8 +12,17 @@ final class VisualPolishTests: XCTestCase {
             for kind in [SpecialBubble.lantern, .riverPearl, .blossomSpark] { progress.markLearned(kind) }
             var seen = Set<String>()
             for level in LevelCatalog.levels where seen.insert(level.gameplayBackground).inserted {
-                scene.handleMenu(["start-adventure"])
+                if seen.count == 1 {
+                    scene.handleMenu(["start-continue"])
+                } else {
+                    scene.showGameMenu()
+                    scene.handleMenu(["game-map"])
+                }
+                if scene.childNode(withName: "//courtyard-levels") != nil { scene.handleMenu(["courtyard-levels"]) }
+                scene.scrollMap(to: FestivalMapLayout.focusedOffset(local: level.index))
+                XCTAssertNotNil(scene.childNode(withName: "//level-\(level.index)"))
                 scene.handleMenu(["level-\(level.index)"])
+                XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
                 scene.handleMenu(["briefing-play"])
                 let backdrop = try XCTUnwrap(scene.childNode(withName: "//gameplay-background") as? SKSpriteNode)
                 let texture = try XCTUnwrap(backdrop.texture)

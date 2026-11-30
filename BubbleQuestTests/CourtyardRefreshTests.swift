@@ -86,10 +86,11 @@ final class CourtyardRefreshTests: XCTestCase {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 320, height: 568))
         view.presentScene(scene); defer { view.presentScene(nil) }
-        scene.handleMenu(["start-adventure"])
+        XCTAssertNotNil(scene.childNode(withName: "//courtyard-levels"))
+        scene.handleMenu(["courtyard-levels"])
         let header = try XCTUnwrap(scene.childNode(withName: "//map-journey-header"))
         XCTAssertGreaterThan(header.frame.minY, FestivalMapLayout.viewport.maxY + 8)
-        for name in ["home", "map-extras", "continue-stop"] {
+        for name in ["courtyard-return", "map-extras", "continue-stop"] {
             let button = try XCTUnwrap(scene.childNode(withName: "//" + name))
             XCTAssertLessThan(button.frame.maxY, FestivalMapLayout.viewport.minY - 12)
             XCTAssertTrue(scene.interactionNames(at: button.position).contains(name))

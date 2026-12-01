@@ -20,7 +20,10 @@ final class SideQuestNavigationTests: XCTestCase {
         adventure.accept(first, unlockedLevel: 3)
         XCTAssertEqual(adventure.nextLevel(first, unlockedLevel: 3), 3)
         XCTAssertEqual(adventure.nextLevel(first, unlockedLevel: 7, savedLevel: 3), 3)
+        guard case .clear? = adventure.activeStep(first, level: 3) else { return XCTFail("Expected a collectible on the eligible level") }
         adventure.recordWin(level: 3, play: QuestPlay(collected: [first.id]), completedLevels: 7)
+        XCTAssertNil(adventure.activeStep(first, level: 3))
+        XCTAssertNil(adventure.activeStep(first, level: 21))
         XCTAssertEqual(adventure.nextLevel(first, unlockedLevel: 7, savedLevel: 3), 7)
         XCTAssertEqual(adventure.nextLevel(first, unlockedLevel: 7, savedLevel: 8), 7)
         XCTAssertEqual(adventure.nextLevel(first, unlockedLevel: 22, savedLevel: 21), 0)

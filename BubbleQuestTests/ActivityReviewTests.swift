@@ -99,7 +99,7 @@ final class ActivityReviewTests: XCTestCase {
         }) { scene, profiles in
             openDaily(scene)
             scene.launchShot(angle: 0); scene.setActive(false)
-            let detail = try XCTUnwrap(scene.childNode(withName: "//result-detail") as? SKLabelNode)
+            let detail = try XCTUnwrap(scene.childNode(withName: "//daily-retry-info") as? SKLabelNode)
             XCTAssertTrue(detail.text?.contains("same puzzle") == true)
             XCTAssertNil(scene.childNode(withName: "//result-tries"))
             scene.continueAfterResult()

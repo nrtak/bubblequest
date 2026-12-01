@@ -100,6 +100,17 @@ struct FestivalProjectStatus {
     var stage: Int { FestivalProject.thresholds.filter { cleared >= $0 }.count }
     var complete: Bool { cleared == project.levels.count }
     var nextThreshold: Int { FestivalProject.thresholds.first { $0 > cleared } ?? project.levels.count }
+    var hostInvitation: String? {
+        guard !complete, nextThreshold - cleared == 1 else { return nil }
+        let plans: [String]
+        switch project.area {
+        case 0: plans = ["set up my stall", "unpack the parcels", "light the stall", "open the market"]
+        case 1: plans = ["raise the pavilion", "spin the pinwheels", "light these lanterns", "start the parade"]
+        case 2: plans = ["raise the arch", "hang the lanterns", "light the walkway", "open the lantern walk"]
+        default: return nil
+        }
+        return "One more level and we can " + plans[stage] + "!"
+    }
     var nextReward: String {
         if complete { return rewardCollected ? "Festival complete • view progress" : "Festival complete • collect Rainbow + Bomb" }
         let left = nextThreshold - cleared
@@ -110,6 +121,10 @@ struct FestivalProjectStatus {
 }
 
 extension GameProgress {
+    func advancesFestivalProject(_ project: FestivalProject, level: Int, challenge: Bool) -> Bool {
+        !challenge && project.levels.contains(level) && stars(level) == 0
+    }
+
     func festivalProject(area: Int) -> FestivalProjectStatus? {
         guard let project = FestivalProject.forArea(area) else { return nil }
         // Decode the collection once per project, not once for each of its 20 levels.

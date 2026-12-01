@@ -3021,7 +3021,6 @@ private extension FestivalScene {
             previewLanterns = area == Self.summerCourtyard && project.stage == 2
             feature = previewLanterns ? "Ren: " + invitation : invitation
         }
-        else if earnedCourtyardSouvenir { feature = FestivalCelebration.forArea(area).souvenir + " saved in your Album." }
         else if earnedMedals.contains(.bankArtist) { feature = "Medal earned • Three bank matches" }
         else { feature = nil }
 
@@ -3061,7 +3060,13 @@ private extension FestivalScene {
             }
             let rating = feedbackText("\(stars) out of \(PuzzleRating.maximumStars) stars", size: 17, at: CGPoint(x: 0, y: top - 174), parent: card)
             rating.name = "result-star-rating"
-            let points = feedbackText((newBest ? "New best • " : "Score ") + String(score), size: 13, at: CGPoint(x: 0, y: top - 201), parent: card)
+            var scoreLine = (newBest ? "New best • " : "Score ") + String(score)
+            if earnedCourtyardSouvenir {
+                scoreLine += " • " + FestivalCelebration.forArea(area).souvenir + " saved in Album"
+            }
+            let points = feedbackText(scoreLine, size: 13, at: CGPoint(x: 0, y: top - 201), parent: card)
+            points.numberOfLines = 1
+            fitLabel(points, width: 304)
             points.name = "result-score"
             if let feature {
                 let highlight = panel(width: 302, height: 64, point: CGPoint(x: 0, y: top - 261), parent: card)

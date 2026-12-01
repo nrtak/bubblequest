@@ -229,7 +229,8 @@ final class FeedbackPresentationTests: XCTestCase {
                 scene.enumerateChildNodes(withName: "//*") { node, _ in
                     if let text = (node as? SKLabelNode)?.text { words.append(text) }
                 }
-                XCTAssertEqual(words.contains("Courtyard keepsake earned!"), cleared == 19)
+                let score = try XCTUnwrap(scene.childNode(withName: "//result-score") as? SKLabelNode)
+                XCTAssertEqual(score.text?.contains("Blossom charm saved in Album"), cleared == 19)
                 XCTAssertFalse(words.contains { $0.contains("Discovered:") })
             }
         }

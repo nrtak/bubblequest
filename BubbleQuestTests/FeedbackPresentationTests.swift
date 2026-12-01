@@ -72,10 +72,10 @@ final class FeedbackPresentationTests: XCTestCase {
             let progress = profiles.makeProgress()
             XCTAssertEqual(progress.levelResults(17).wins, 1)
             XCTAssertNil(progress.checkpoint)
-            XCTAssertNotNil(scene.childNode(withName: "//result-earned"))
+            XCTAssertNil(scene.childNode(withName: "//result-earned"))
             XCTAssertNil(scene.childNode(withName: "//quest-objective"))
             let next = try XCTUnwrap(scene.childNode(withName: "//result-next"))
-            XCTAssertTrue(next.children.contains { ($0 as? SKLabelNode)?.text == "Next • Level 19" })
+            XCTAssertTrue(next.children.contains { ($0 as? SKLabelNode)?.text == "Play level 19" })
             for index in 0..<5 { XCTAssertNotNil(scene.childNode(withName: "//result-star-\(index)")) }
             let rating = try XCTUnwrap(scene.childNode(withName: "//result-star-rating") as? SKLabelNode)
             XCTAssertEqual(rating.text, "5 out of 5 stars")
@@ -89,6 +89,41 @@ final class FeedbackPresentationTests: XCTestCase {
             XCTAssertNil(scene.childNode(withName: "//result"))
         }
     }
+    @MainActor
+    func testLossShowsTheOneLanternStillOnTheBoard() throws {
+        try withTargetPuzzle(targets: [Cell(row: 0, column: 3), Cell(row: 0, column: 7)], goalKind: .lanterns, shots: 1) { scene, _ in
+            scene.launchShot(angle: 0); scene.setActive(false)
+            XCTAssertEqual((scene.childNode(withName: "//result-objective-summary") as? SKLabelNode)?.text, "1 lantern left")
+            XCTAssertNotNil(scene.childNode(withName: "//result-detail"))
+            XCTAssertNil(scene.childNode(withName: "//result-star-0"))
+            XCTAssertNil(scene.childNode(withName: "//result-earned"))
+        }
+    }
+
+    @MainActor
+    func testFinalTryLeadsStraightToTheRefillTimer() throws {
+        try withTargetPuzzle(targets: [Cell(row: 0, column: 3), Cell(row: 0, column: 7)], shots: 1) { scene, profiles in
+            let progress = profiles.makeProgress()
+            for _ in 0..<4 { XCTAssertTrue(progress.takeTry(for: 17)) }
+            scene.launchShot(angle: 0); scene.setActive(false); scene.setActive(true)
+            XCTAssertEqual(progress.lives(for: 17).available, 0)
+            scene.handleMenu(["result-next"])
+            XCTAssertNotNil(scene.childNode(withName: "//lives-countdown"))
+            XCTAssertNil(scene.childNode(withName: "//level-briefing-card"))
+        }
+    }
+
+    @MainActor
+    func testAnOwnedChallengeRibbonIsNotAnnouncedAgain() throws {
+        try withTargetPuzzle(targets: [Cell(row: 0, column: 3)], level: 0, cleared: 20, challenge: true) { scene, profiles in
+            profiles.makeProgress().recordChallenge(0)
+            scene.launchShot(angle: 0); scene.setActive(false)
+            XCTAssertNotNil(scene.childNode(withName: "//result-star-rating"))
+            XCTAssertNil(scene.childNode(withName: "//result-earned"))
+            XCTAssertTrue(profiles.makeProgress().challengeWon(0))
+        }
+    }
+
     @MainActor
     func testBuddyWelcomeAfterAChallengeReturnsToTheMap() throws {
         try withTargetPuzzle(targets: [Cell(row: 0, column: 3)], level: 0, cleared: 20, challenge: true) { scene, profiles in
@@ -194,7 +229,8 @@ final class FeedbackPresentationTests: XCTestCase {
                 scene.enumerateChildNodes(withName: "//*") { node, _ in
                     if let text = (node as? SKLabelNode)?.text { words.append(text) }
                 }
-                XCTAssertEqual(words.contains("Courtyard keepsake earned!"), cleared == 19)
+                let score = try XCTUnwrap(scene.childNode(withName: "//result-score") as? SKLabelNode)
+                XCTAssertEqual(score.text?.contains("Blossom charm saved in Album"), cleared == 19)
                 XCTAssertFalse(words.contains { $0.contains("Discovered:") })
             }
         }

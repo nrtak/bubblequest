@@ -99,6 +99,15 @@ enum FestivalEvent: String, CaseIterable {
         case .fireworks: return "Launch the festival fireworks"
         }
     }
+    var retryTip: String {
+        switch self {
+        case .market: return "Match a blossom spark to clear a larger group."
+        case .parade: return "Bounce around the wooden gates to reach the flags."
+        case .lanternWalk: return "Match a striped lantern to clear its row."
+        case .picnic: return "Pop the bubbles holding the baskets up."
+        case .fireworks: return "Match sparkling bubbles to set off a chain."
+        }
+    }
     var instruction: String {
         switch self {
         case .market: return "Clear every bubble to open the market. Match the blossom spark to start a bigger pop."

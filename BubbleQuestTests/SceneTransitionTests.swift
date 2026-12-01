@@ -136,6 +136,7 @@ final class SceneTransitionTests: XCTestCase {
             scene.setActive(false); scene.setActive(true)
             let restored = profiles.makeProgress()
             XCTAssertTrue(restored.challengeWon(0))
+            XCTAssertEqual((scene.childNode(withName: "//result-detail") as? SKLabelNode)?.text, "Challenge ribbon earned!")
             XCTAssertEqual(restored.stars(0), 1)
             XCTAssertEqual(restored.bestScore(0), 100)
             XCTAssertEqual(restored.adventure.count(quest), 0)

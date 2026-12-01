@@ -137,6 +137,11 @@ final class AdventureProgress {
     func accepted(_ quest: FestivalQuest) -> Bool { state.accepted.contains(quest.id) }
     func count(_ quest: FestivalQuest) -> Int { min(quest.steps.count, state.wins[quest.id]?.count ?? 0) }
     func completed(_ quest: FestivalQuest) -> Bool { count(quest) == quest.steps.count }
+    func activeStep(_ quest: FestivalQuest, level: Int) -> FestivalQuest.Goal? {
+        guard LevelCatalog.levels.indices.contains(level), quest.area == level / LevelCatalog.levelsPerArea,
+              accepted(quest), !completed(quest), state.wins[quest.id]?.contains(level) != true else { return nil }
+        return quest.goals[count(quest)]
+    }
     func hasPendingReward(_ quest: FestivalQuest) -> Bool {
         state.pendingQuestRewards?.contains(quest.id) == true
     }
@@ -220,10 +225,9 @@ final class AdventureProgress {
         guard LevelCatalog.levels.indices.contains(level) else { return [] }
         state.completedLevels = max(state.completedLevels, completedLevels)
         var newlyFinished: [FestivalQuest] = []
-        for quest in FestivalQuest.all where accepted(quest) && !completed(quest) && quest.area == level / LevelCatalog.levelsPerArea {
+        for quest in FestivalQuest.all {
+            guard let goal = activeStep(quest, level: level) else { continue }
             let previous = state.wins[quest.id] ?? []
-            guard !previous.contains(level) else { continue }
-            let goal = quest.goals[previous.count]
             let qualifies: Bool
             switch goal {
             case .clear: qualifies = play.collected.contains(quest.id)

@@ -414,7 +414,7 @@ final class FestivalProjectTests: XCTestCase {
             XCTAssertNil(home.action(forKey: "pavilion-light-chime"))
             XCTAssertEqual(title("continue-stop"), "Play level 36")
             let play = try XCTUnwrap(scene.childNode(withName: "//continue-stop"))
-            let center = scene.convert(.zero, from: play)
+            let center = scene.convert(CGPoint.zero, from: play)
             let hits = scene.interactionNames(at: center)
             XCTAssertFalse(hits.contains("courtyard-quest"))
             scene.handleMenu(hits)

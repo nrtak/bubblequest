@@ -63,7 +63,7 @@ final class FestivalScene: SKScene {
     private var journeyImages: [Int: UIImage] = [:]
     private static let summerCourtyard = 1
     private var courtyardIsHome = false
-    private var courtyardStageAdvanced = false
+    private var hostStageAdvanced = false
     private var campaignInCourtyard: Bool {
         progress.currentLevel / LevelCatalog.levelsPerArea == Self.summerCourtyard
     }
@@ -148,6 +148,7 @@ final class FestivalScene: SKScene {
     private var playingDailyKey: String?
     private var earnedDailyReward = false
     private var gardenSelection: GardenDecoration? = .blossoms
+    private var gardenReturnHost: FestivalHost?
     private var attemptCheckpoint: GameCheckpoint? {
         if let dailyPuzzle { return progress.activities.checkpoint(for: dailyPuzzle) }
         return progress.checkpoint
@@ -680,7 +681,7 @@ final class FestivalScene: SKScene {
         let button = SKShapeNode(rectOf: CGSize(width: width, height: height), cornerRadius: min(28, height / 2))
         button.position = point
         button.name = name
-        let secondary = name == "home" || name.hasPrefix("setting-") || name.contains("back") || name.hasSuffix("-close") ||
+        let secondary = name == "home" || name.hasPrefix("host-quest-") || name == "project-visit-host" || name.hasPrefix("setting-") || name.contains("back") || name.hasSuffix("-close") ||
             ["courtyard-quest", "courtyard-levels", "courtyard-return", "buddy-later", "game-map", "game-restart", "settings", "players", "game-music", "sound-levels", "control-settings", "play-results", "tutorial", "map-extras", "map-current-level", "friends", "album-open", "open-wheel", "map-objective", "garden-open", "daily-open", "music-down", "music-up", "effects-down", "effects-up"].contains(name)
         button.fillColor = secondary ? FestivalStyle.teal : FestivalStyle.actionCoral
         FestivalStyle.finish(button, as: .lacquer)
@@ -825,7 +826,7 @@ final class FestivalScene: SKScene {
         saveCheckpoint()
         guard profiles.select(id) else { return }
         progress = profiles.makeProgress()
-        courtyardIsHome = false; courtyardStageAdvanced = false
+        courtyardIsHome = false; hostStageAdvanced = false
         dailyPuzzle = nil; playingDailyKey = nil; earnedDailyReward = false
         newlyCompletedProjectArea = nil; projectMastery = .noBoosters
         gardenSelection = .blossoms
@@ -980,15 +981,15 @@ final class FestivalScene: SKScene {
         label("20 new levels • Side quests are optional", size: 10, point: CGPoint(x: 0, y: -42), parent: strip)
     }
 
-    private func showCourtyardHome(revealStage: Bool = false) {
-        let area = Self.summerCourtyard
-        guard let status = progress.festivalProject(area: area) else { return }
+    private func showCourtyardHome(area: Int = 1, revealStage: Bool = false) {
+        guard (0...2).contains(area), let host = FestivalHost.all.first(where: { $0.area == area }),
+              progress.hostIsAvailable(host), let status = progress.festivalProject(area: area) else { return }
         leaveDailyPuzzle()
-        courtyardIsHome = true
+        courtyardIsHome = area == Self.summerCourtyard
         mapArea = area
-        menuKind = "courtyard-home"
+        menuKind = courtyardIsHome ? "courtyard-home" : "host-visit"
         let overlay = makeMenu(background: LevelCatalog.areas[area].background)
-        overlay.name = "courtyard-home"
+        overlay.name = menuKind
         // Ground the pavilion on the deck in the painting. The footer sits below it.
         if let scenery = overlay.children.first as? SKSpriteNode {
             scenery.anchorPoint = CGPoint(x: 0.5, y: 1)
@@ -999,11 +1000,24 @@ final class FestivalScene: SKScene {
         footer.position = CGPoint(x: 195, y: 110); overlay.addChild(footer)
 
         let header = panel(width: 342, height: 84, point: CGPoint(x: 195, y: 733), parent: overlay)
-        label("Summer Courtyard", size: 28, point: CGPoint(x: 0, y: 4), parent: header)
+        let place = area == 0 ? "Hana’s market stall" : area == 2 ? "Aki’s lantern walk" : LevelCatalog.areas[area].name
+        label(place, size: 28, point: CGPoint(x: 0, y: 4), parent: header)
         let next = status.nextThreshold - status.cleared
-        let milestones = ["the pavilion goes up", "the pinwheels arrive", "the lanterns glow", "the parade begins"]
-        let caption = status.complete ? "The pinwheel parade is open!" :
-            "\(next) more \(next == 1 ? "level" : "levels") until " + milestones[status.stage]
+        let milestones: [String]
+        switch area {
+        case 0: milestones = ["the stall goes up", "the decorations arrive", "the stall lights up", "the market opens"]
+        case 2: milestones = ["the arch goes up", "the lanterns are hung", "the lanterns glow", "the lantern walk opens"]
+        default: milestones = ["the pavilion goes up", "the pinwheels arrive", "the lanterns glow", "the parade begins"]
+        }
+        let caption: String
+        if status.complete {
+            caption = status.project.finale
+        } else if revealStage && status.stage > 0 {
+            let milestone = milestones[status.stage - 1]
+            caption = milestone.prefix(1).uppercased() + String(milestone.dropFirst()) + "!"
+        } else {
+            caption = "\(next) more \(next == 1 ? "level" : "levels") until " + milestones[status.stage]
+        }
         label(caption, size: 14, point: CGPoint(x: 0, y: -24), parent: header)
         if let text = header.children.last as? SKLabelNode { fitLabel(text, width: 312) }
 
@@ -1016,27 +1030,27 @@ final class FestivalScene: SKScene {
             pavilion.alpha = 0; pavilion.run(.fadeIn(withDuration: 0.55))
         }
 
-        let quest = FestivalQuest.all.first { $0.id == "pinwheels" }
-        if status.stage >= 2 {
+        let quests = FestivalQuest.all.filter { $0.area == area && progress.adventure.available($0, unlockedLevel: progress.unlockedLevel) }
+        if area == Self.summerCourtyard && status.stage >= 2 {
             let palette: [UIColor] = [FestivalStyle.coral, FestivalStyle.brass, FestivalStyle.teal]
-            let style = quest.flatMap { progress.adventure.completed($0) ? progress.adventure.style($0) : nil } ?? 0
+            let style = quests.first.flatMap { progress.adventure.completed($0) ? progress.adventure.style($0) : nil } ?? 0
             let wheel = courtyardPinwheel(color: palette[style])
             wheel.name = "courtyard-pinwheel"; wheel.position = CGPoint(x: 348, y: 314)
             overlay.addChild(wheel)
         }
 
-        let ren = SKSpriteNode(imageNamed: "festival-ren-standing")
-        ren.name = "courtyard-ren-standing"
-        ren.anchorPoint = CGPoint(x: 0.5, y: 0)
-        ren.setScale(158 / ren.size.height)
-        ren.position = CGPoint(x: 76, y: 245)
+        let resident = SKSpriteNode(imageNamed: "festival-\(host.id)-standing")
+        resident.name = "courtyard-\(host.id)-standing"
+        resident.anchorPoint = CGPoint(x: 0.5, y: 0)
+        resident.setScale(158 / resident.size.height)
+        resident.position = CGPoint(x: area == 2 ? 84 : 76, y: 245)
         let shadow = SKShapeNode(ellipseOf: CGSize(width: 43, height: 7))
         shadow.fillColor = UIColor.black.withAlphaComponent(0.19)
         shadow.strokeColor = .clear
-        shadow.position = CGPoint(x: ren.position.x, y: ren.position.y + 2)
+        shadow.position = CGPoint(x: resident.position.x, y: resident.position.y + 2)
         overlay.addChild(shadow)
-        overlay.addChild(ren)
-        if revealStage && status.stage == 3 && !FestivalStyle.quiet,
+        overlay.addChild(resident)
+        if area == Self.summerCourtyard && revealStage && status.stage == 3 && !FestivalStyle.quiet,
            let painting = pavilion.childNode(withName: "//project-painted-illustration") as? SKSpriteNode {
             // Centers of the two paper lanterns in the stage-three painting, measured from its bottom left.
             for (index, fraction) in [CGFloat(0.19), 0.75].enumerated() {
@@ -1053,14 +1067,25 @@ final class FestivalScene: SKScene {
                 glow.run(.sequence([.wait(forDuration: 0.48 + Double(index) * 0.32),
                                     .fadeAlpha(to: 0.65, duration: 0.32), .fadeOut(withDuration: 0.8), .removeFromParent()]))
             }
-            ren.run(.sequence([.wait(forDuration: 0.45), .rotate(toAngle: -0.035, duration: 0.28),
+            resident.run(.sequence([.wait(forDuration: 0.45), .rotate(toAngle: -0.035, duration: 0.28),
                                .wait(forDuration: 0.55), .rotate(toAngle: 0, duration: 0.3)]))
         }
 
         let saved = progress.checkpoint
         menuButton(saved.map { "Resume level \($0.level + 1)" } ?? "Play level \(progress.unlockedLevel + 1)",
                    name: "continue-stop", point: CGPoint(x: 122, y: 165), parent: overlay, width: 196, height: 58)
-        let questTitle = quest.map { progress.adventure.hasPendingReward($0) } == true ? "Collect reward" : "Ren’s quest"
+        if !courtyardIsHome {
+            menuButton("Level map", name: "host-visit-back", point: CGPoint(x: 299, y: 165), parent: overlay, width: 134, height: 48)
+            let hint = quests.isEmpty ? "Hana’s first side quest opens after level 3" : quests.count == 1 ? "Optional side quest" : "Optional side quests"
+            label(hint, size: 14, point: CGPoint(x: 195, y: 108), parent: overlay)
+            for (index, quest) in quests.enumerated() {
+                let x: CGFloat = quests.count == 1 ? 195 : (index == 0 ? 106 : 284)
+                let title = progress.adventure.hasPendingReward(quest) ? "Collect " + (quest.id == "toy" ? "toy reward" : "quest reward") : quest.title
+                menuButton(title, name: "host-quest-" + quest.id, point: CGPoint(x: x, y: 76), parent: overlay, width: quests.count == 1 ? 224 : 164, height: 44)
+            }
+            return
+        }
+        let questTitle = quests.first.map { progress.adventure.hasPendingReward($0) } == true ? "Collect reward" : "Ren’s quest"
         menuButton(questTitle, name: "courtyard-quest", point: CGPoint(x: 299, y: 165),
                    parent: overlay, width: 134, height: 48)
         for (index, item) in [("Levels", "courtyard-levels"), ("Album", "album-open"), ("Main menu", "home")].enumerated() {
@@ -1668,8 +1693,9 @@ final class FestivalScene: SKScene {
             if won { showDailyPuzzle() } else { beginSelectedLevel() }
             return
         }
-        if won && courtyardStageAdvanced && campaignInCourtyard {
-            showCourtyardHome(revealStage: true); return
+        if won && hostStageAdvanced {
+            hostStageAdvanced = false
+            showCourtyardHome(area: level / LevelCatalog.levelsPerArea, revealStage: true); return
         }
         if let completedQuest { showQuest(completedQuest); return }
         if let area = newlyCompletedProjectArea {
@@ -1835,7 +1861,7 @@ final class FestivalScene: SKScene {
         guard !finished else { return }
         let previousBest = progress.bestScore(level)
         residentMilestone = nil
-        courtyardStageAdvanced = false
+        hostStageAdvanced = false
         newlyCompletedProjectArea = nil
         if success && !challengeMode && progress.stars(level) == 0, let stop = activeLevel.residentMilestone {
             let area = level / LevelCatalog.levelsPerArea
@@ -1878,7 +1904,7 @@ final class FestivalScene: SKScene {
                                                    stars: PuzzleRating.stars(shotsRemaining: shots, budget: attemptShotBudget))
             if !challengeMode, let project = progress.festivalProject(area: level / LevelCatalog.levelsPerArea),
                project.stage > (previousProject?.stage ?? 0) {
-                courtyardStageAdvanced = project.project.area == Self.summerCourtyard && !project.complete
+                hostStageAdvanced = (0...2).contains(project.project.area) && !project.complete
                 let name = FestivalHost.all.first { $0.area == project.project.area }?.name ?? FestivalNeighbor.all.first { $0.area == project.project.area }?.name ?? "Your neighbor"
                 residentMilestone = "\(name): \(project.cleared) levels cleared! " + project.project.story(stage: project.stage)
             }
@@ -2983,8 +3009,12 @@ private extension FestivalScene {
         let next: String
         if dailyPuzzle != nil { next = success ? "Daily puzzle" : "Try again" }
         else if !success { next = progress.lives(for: level, challenge: challengeMode).available > 0 ? "Try again" : "Wait for a try" }
-        else if courtyardStageAdvanced && campaignInCourtyard {
-            next = progress.festivalProject(area: Self.summerCourtyard)?.stage == 3 ? "Light the lanterns" : "See the pavilion"
+        else if hostStageAdvanced {
+            switch level / LevelCatalog.levelsPerArea {
+            case 0: next = "Visit Hana’s stall"
+            case 2: next = "Visit Aki’s lantern walk"
+            default: next = progress.festivalProject(area: Self.summerCourtyard)?.stage == 3 ? "Light the lanterns" : "See the pavilion"
+            }
         }
         else if completedQuest != nil { next = "Collect reward" }
         else if newlyCompletedProjectArea != nil { next = "See the celebration!" }
@@ -3768,6 +3798,15 @@ private extension FestivalScene {
     }
 
     internal func handleMenu(_ incomingNames: [String]) {
+        if menuKind == "host-visit" {
+            if incomingNames.contains("host-visit-back") { showLevels(); return }
+            if let quest = FestivalQuest.all.first(where: { $0.area == mapArea && incomingNames.contains("host-quest-" + $0.id) }) {
+                guard progress.adventure.available(quest, unlockedLevel: progress.unlockedLevel) else { return }
+                if let host = FestivalHost.all.first(where: { $0.area == mapArea }) { progress.markMet(host) }
+                showQuest(quest); return
+            }
+            guard incomingNames.contains("continue-stop") else { return }
+        }
         if menuKind == "map-extras", incomingNames.contains("visit-summer-courtyard"),
            progress.unlockedLevel >= Self.summerCourtyard * LevelCatalog.levelsPerArea {
             showCourtyardHome(); return
@@ -3853,6 +3892,7 @@ private extension FestivalScene {
         if names.contains("quest-dialogue-back") {
             if continueToQuestCelebration() { return }
             if questReturnMenu == "quests" { showQuests(area: questArea) }
+            else if questReturnMenu == "host-visit" { showCourtyardHome(area: questArea) }
             else { mapArea = questArea; showLevels() }
             return
         }
@@ -3975,9 +4015,10 @@ private extension FestivalScene {
                 progress.adventure.accept(selectedQuest, unlockedLevel: progress.unlockedLevel)
                 if let host = FestivalHost.all.first(where: { $0.area == selectedQuest.area }) { progress.markMet(host) }
             }
-            if let next = progress.adventure.nextLevel(selectedQuest, unlockedLevel: progress.unlockedLevel) {
+            let saved = progress.checkpoint
+            if let next = progress.adventure.nextLevel(selectedQuest, unlockedLevel: progress.unlockedLevel,
+                                                       savedLevel: saved?.challenge == true ? nil : saved?.level) {
                 level = next; challengeMode = false
-                let saved = progress.checkpoint
                 showLevelBriefing(restoring: saved?.level == next && saved?.challenge != true)
             }
             return
@@ -4071,6 +4112,10 @@ private extension FestivalScene {
     }
 
     func showGarden() {
+        if menuKind != "festival-garden" {
+            gardenReturnHost = menuKind == "quest-detail" && questReturnMenu == "host-visit"
+                ? FestivalHost.all.first(where: { $0.area == selectedQuest?.area }) : nil
+        }
         menuKind = "festival-garden"
         let overlay = makeMenu(background: "festival-courtyard")
         panel(width: 350, height: 100, point: CGPoint(x: 195, y: 668), parent: overlay)
@@ -4100,7 +4145,8 @@ private extension FestivalScene {
         menuButton("Remove", name: "garden-clear", point: CGPoint(x: 288, y: 277), parent: overlay, width: 104, height: 46)
         label("Earn more decorations from side quests.", size: 13, point: CGPoint(x: 195, y: 219), parent: overlay)
         label("Saved automatically for " + profiles.active.name, size: 11, point: CGPoint(x: 195, y: 183), parent: overlay)
-        menuButton(celebrationAfterQuest ? "See the celebration" : courtyardIsHome ? "Back to courtyard" : "Back to the map", name: "activity-back", point: CGPoint(x: 195, y: 94), parent: overlay, height: 48)
+        let gardenExit = gardenReturnHost.map { "Back to " + $0.name } ?? (courtyardIsHome ? "Back to courtyard" : "Back to the map")
+        menuButton(celebrationAfterQuest ? "See the celebration" : gardenExit, name: "activity-back", point: CGPoint(x: 195, y: 94), parent: overlay, height: 48)
     }
 
     func continueToQuestCelebration() -> Bool {
@@ -4127,7 +4173,8 @@ private extension FestivalScene {
         }
         if menuKind == "festival-garden" {
             if names.contains("activity-back") {
-                if !continueToQuestCelebration() { showLevels() }
+                if continueToQuestCelebration() { return true }
+                if let host = gardenReturnHost { showCourtyardHome(area: host.area) } else { showLevels() }
             } else if names.contains("garden-next") {
                 let choices = progress.activities.availableDecorations(adventure: progress.adventure)
                 let index = gardenSelection.flatMap { choices.firstIndex(of: $0) } ?? -1
@@ -4375,6 +4422,8 @@ private extension FestivalScene {
         menuButton(title, name: action, point: CGPoint(x: 195, y: 177), parent: overlay, width: 320, height: 50)
         if action != "project-back" {
             menuButton("Back to level map", name: "project-back", point: CGPoint(x: 195, y: 100), parent: overlay, height: 44)
+        } else if let host, (area == 0 || area == 2), progress.hostIsAvailable(host) {
+            menuButton("Visit " + host.name, name: "project-visit-host", point: CGPoint(x: 195, y: 100), parent: overlay, width: 210, height: 44)
         }
         if celebrating && !FestivalStyle.quiet {
             for index in 0..<16 {
@@ -4402,7 +4451,9 @@ private extension FestivalScene {
                let area = Int(token) { showFestivalProject(area: area); return true }
         }
         guard menuKind == "festival-project", let project = FestivalProject.forArea(projectArea) else { return false }
-        if names.contains("project-back") {
+        if names.contains("project-visit-host"), projectArea == 0 || projectArea == 2 {
+            showCourtyardHome(area: projectArea)
+        } else if names.contains("project-back") {
             courtyardIsHome = false
             mapArea = projectArea; showLevels()
             scrollMap(to: FestivalMapLayout.focusedOffset(local: progress.festivalProject(area: projectArea)?.complete == true ? project.finaleLevel : nextProjectLevel(project)))

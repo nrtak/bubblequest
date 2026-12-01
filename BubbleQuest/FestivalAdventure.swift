@@ -176,12 +176,14 @@ final class AdventureProgress {
         return (preceding / total * 2 * .pi)..<((preceding + wheelWeight(prize)) / total * 2 * .pi)
     }
 
-    func nextLevel(_ quest: FestivalQuest, unlockedLevel: Int) -> Int? {
-        guard available(quest, unlockedLevel: unlockedLevel) else { return nil }
+    func nextLevel(_ quest: FestivalQuest, unlockedLevel: Int, savedLevel: Int? = nil) -> Int? {
+        guard available(quest, unlockedLevel: unlockedLevel), !completed(quest) else { return nil }
         let used = state.wins[quest.id] ?? []
+        if let savedLevel, LevelCatalog.levels.indices.contains(savedLevel), savedLevel <= unlockedLevel,
+           savedLevel / LevelCatalog.levelsPerArea == quest.area, !used.contains(savedLevel) { return savedLevel }
         if unlockedLevel / LevelCatalog.levelsPerArea == quest.area && !used.contains(unlockedLevel) { return unlockedLevel }
         return (quest.area * LevelCatalog.levelsPerArea..<quest.area * LevelCatalog.levelsPerArea + LevelCatalog.levelsPerArea).first {
-            $0 <= unlockedLevel && !(state.wins[quest.id] ?? []).contains($0)
+            $0 <= unlockedLevel && !used.contains($0)
         }
     }
     func awardDailyRainbow(day: String) {

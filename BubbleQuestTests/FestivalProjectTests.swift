@@ -187,6 +187,44 @@ final class FestivalProjectTests: XCTestCase {
     }
 
     @MainActor
+    func testHanaAndAkiVisitsUseTheirOwnArtProgressAndOptionalQuests() throws {
+        for (clears, area, host, questIDs) in [(0, 0, "hana", [String]()), (6, 0, "hana", ["parcels", "toy"]), (45, 2, "aki", ["lanterns"])] {
+            try withScene(configure: { progress in
+                for index in 0..<clears { progress.recordVictory(index: index, score: 100, stars: 1) }
+            }) { scene, profiles in
+                scene.handleMenu(["start-adventure"])
+                scene.handleMenu(["map-journey-header"])
+                XCTAssertNotNil(scene.childNode(withName: "//project-visit-host"))
+                scene.handleMenu(["project-visit-host"])
+                let visit = try XCTUnwrap(scene.childNode(withName: "//host-visit"))
+                let resident = try XCTUnwrap(visit.childNode(withName: "courtyard-" + host + "-standing") as? SKSpriteNode)
+                XCTAssertNotNil(UIImage(named: "festival-" + host + "-standing"))
+                let stage = try XCTUnwrap(profiles.makeProgress().festivalProject(area: area)).stage
+                let building = try XCTUnwrap(visit.childNode(withName: "project-construction-stage-\(stage)"))
+                XCTAssertLessThan(resident.frame.maxX, building.calculateAccumulatedFrame().minX)
+                XCTAssertEqual(visit.children.filter { $0.name?.hasPrefix("host-quest-") == true }.count, questIDs.count)
+                if clears == 0 {
+                    let hana = try XCTUnwrap(FestivalHost.all.first { $0.area == area })
+                    let alreadyMet = profiles.makeProgress().hasMet(hana)
+                    scene.handleMenu(["host-quest-toy"])
+                    XCTAssertNotNil(scene.childNode(withName: "//host-visit"))
+                    XCTAssertEqual(profiles.makeProgress().hasMet(hana), alreadyMet)
+                }
+                for id in questIDs {
+                    let button = try XCTUnwrap(scene.childNode(withName: "//host-quest-" + id))
+                    scene.handleMenu(scene.interactionNames(at: button.position))
+                    XCTAssertNotNil(scene.childNode(withName: "//quest-accept"))
+                    scene.handleMenu(["quest-dialogue-back"])
+                    XCTAssertNotNil(scene.childNode(withName: "//host-visit"))
+                }
+                scene.handleMenu(["host-visit-back"])
+                XCTAssertNotNil(scene.childNode(withName: "//map-route"))
+                XCTAssertNil(profiles.makeProgress().checkpoint)
+            }
+        }
+    }
+
+    @MainActor
     func testCourtyardHomeAtLevel37SeparatesPlayFromOptionalVisits() throws {
         try withScene(configure: { progress in
             for index in 0..<36 { progress.recordVictory(index: index, score: 100, stars: 1) }
@@ -272,7 +310,7 @@ final class FestivalProjectTests: XCTestCase {
     func testAcceptingRensQuestResumesTheSameTry() throws {
         let board = BubbleBoard(bubbles: [Cell(row: 0, column: 3): 0, Cell(row: 0, column: 4): 0])
         try withScene(configure: { progress in
-            for index in 0..<33 { progress.recordVictory(index: index, score: 100, stars: 1) }
+            for index in 0..<35 { progress.recordVictory(index: index, score: 100, stars: 1) }
             XCTAssertTrue(progress.takeTry(for: 33, challenge: false))
             progress.save(GameCheckpoint(level: 33, board: board, shots: 7, score: 125, current: 0, next: 0,
                                          bag: [0], rainbow: 1, bomb: 0, play: QuestPlay(), shotsFired: 2, goal: PuzzleGoal()))
@@ -283,12 +321,50 @@ final class FestivalProjectTests: XCTestCase {
             scene.setActive(false)
             let progress = profiles.makeProgress()
             let saved = try XCTUnwrap(progress.checkpoint)
+            XCTAssertEqual(saved.level, 33)
             XCTAssertEqual(saved.board?.bubbles, board.bubbles)
             XCTAssertEqual(saved.shots, 7)
             XCTAssertEqual(saved.score, 125)
             XCTAssertEqual(saved.shotsFired, 2)
             XCTAssertTrue(saved.hasStartedTry)
             XCTAssertEqual(progress.lives(for: 33).available, 4)
+        }
+    }
+
+    @MainActor
+    func testHostMilestoneAndQuestRewardSurviveTheSameWin() throws {
+        for (level, questID, host) in [(9, "parcels", "hana"), (49, "lanterns", "aki")] {
+            let quest = try XCTUnwrap(FestivalQuest.all.first { $0.id == questID })
+            try withScene(configure: { progress in
+                for index in 0..<level { progress.recordVictory(index: index, score: 100, stars: 1) }
+                progress.adventure.accept(quest, unlockedLevel: level)
+                let play = QuestPlay(collected: [questID])
+                for index in (level - 2)..<level {
+                    progress.adventure.recordWin(level: index, play: play, completedLevels: level)
+                }
+                let board = BubbleBoard(bubbles: [Cell(row: 0, column: 3): 0, Cell(row: 0, column: 4): 0])
+                progress.save(GameCheckpoint(level: level, board: board, shots: 8, score: 0, current: 0, next: 0,
+                                             bag: [0], rainbow: 1, bomb: 1, play: play, goal: PuzzleGoal()))
+            }) { scene, profiles in
+                scene.handleMenu(["start-continue"])
+                scene.handleMenu(["briefing-play"])
+                scene.launchShot(angle: 0)
+                scene.setActive(false)
+                scene.setActive(true)
+                scene.handleMenu(["result-next"])
+                XCTAssertNotNil(scene.childNode(withName: "//project-construction-stage-2"))
+                XCTAssertTrue(profiles.makeProgress().adventure.hasPendingReward(quest))
+                let spins = profiles.makeProgress().adventure.availableSpins
+                scene.handleMenu(["host-quest-" + questID])
+                XCTAssertNotNil(scene.childNode(withName: "//quest-earned-reward"))
+                scene.handleMenu(["quest-garden"])
+                scene.handleMenu(["garden-next"])
+                XCTAssertNotNil(scene.childNode(withName: "//garden-plots"))
+                scene.handleMenu(["activity-back"])
+                XCTAssertNotNil(scene.childNode(withName: "//courtyard-" + host + "-standing"))
+                XCTAssertFalse(profiles.makeProgress().adventure.hasPendingReward(quest))
+                XCTAssertEqual(profiles.makeProgress().adventure.availableSpins, spins)
+            }
         }
     }
 

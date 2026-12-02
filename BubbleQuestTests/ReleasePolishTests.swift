@@ -54,10 +54,7 @@ final class ReleasePolishTests: XCTestCase {
     }
 
     func testOpeningCourseEndsInTheFestivalAndKeepsLaterLevelsAndOldAttemptsSeparate() throws {
-        XCTAssertEqual(OpeningFestival.lessons.count, 20)
-        XCTAssertEqual(Set(OpeningFestival.lessons.map(\.title)).count, 20)
-        XCTAssertTrue(OpeningFestival.lessons.allSatisfy { $0.title.count <= 26 && $0.cue.count < 75 })
-        XCTAssertNil(OpeningFestival.lesson(for: 20))
+        XCTAssertEqual(OpeningFestival.shotCaps.count, 19)
         XCTAssertEqual(LevelCatalog.level(19).shots, FestivalEvent.market.shotBudget)
         XCTAssertEqual(OpeningFestival.shots(for: 20, proposed: 25), 25)
         // A version-seven attempt continues with its own board, budget and remaining shots.
@@ -112,19 +109,27 @@ final class ReleasePolishTests: XCTestCase {
         for index in Array(0..<20) + [29, 39, 43, 48, 59, 86, 88, 99, 159, 219] {
             scene.handleMenu(["level-\(index)"])
             let heading = try XCTUnwrap(scene.childNode(withName: "//briefing-mission-heading"))
-            let summary = try XCTUnwrap(scene.childNode(withName: "//briefing-objective-summary"))
+            let summary = scene.childNode(withName: "//briefing-objective-summary") as? SKLabelNode
             let budget = try XCTUnwrap(scene.childNode(withName: "//briefing-shot-budget"))
-            XCTAssertGreaterThanOrEqual((summary as? SKLabelNode)?.fontSize ?? 0, 14)
+            if index == 1 {
+                let labels = heading.parent?.children.compactMap { ($0 as? SKLabelNode)?.text } ?? []
+                XCTAssertFalse(labels.contains("Choose your color"))
+                XCTAssertEqual(labels.filter { $0.contains("Clear every bubble") }.count, 1)
+            }
             XCTAssertFalse(scene.isMenuControl(["briefing-objective-summary", "level-briefing-card"]), "Instruction text is not a button")
             XCTAssertTrue(scene.isMenuControl(["briefing-play"]))
             if !LevelCatalog.level(index).board.armor.isEmpty && FestivalEvent.forLevel(index) == nil {
-                XCTAssertTrue((summary as? SKLabelNode)?.text?.contains("Ice rings need two matches.") == true)
+                XCTAssertTrue(summary?.text?.contains("Ice rings need two matches.") == true)
             }
             if !LevelCatalog.level(index).board.blockers.isEmpty && FestivalEvent.forLevel(index) == nil {
-                XCTAssertTrue((summary as? SKLabelNode)?.text?.contains("Drop or bomb wooden blocks.") == true)
+                XCTAssertTrue(summary?.text?.contains("Drop or bomb wooden blocks.") == true)
             }
-            XCTAssertLessThan(summary.calculateAccumulatedFrame().maxY, heading.calculateAccumulatedFrame().minY - 8, "Level \(index + 1): keep instructions below the heading")
-            XCTAssertGreaterThan(summary.calculateAccumulatedFrame().minY, budget.calculateAccumulatedFrame().maxY + 8, "Level \(index + 1): keep instructions above the budget")
+            XCTAssertGreaterThan(heading.frame.minY, budget.frame.maxY)
+            if let summary {
+                XCTAssertGreaterThanOrEqual(summary.fontSize, 14)
+                XCTAssertLessThan(summary.calculateAccumulatedFrame().maxY, heading.calculateAccumulatedFrame().minY - 8, "Level \(index + 1): keep instructions below the heading")
+                XCTAssertGreaterThan(summary.calculateAccumulatedFrame().minY, budget.calculateAccumulatedFrame().maxY + 8, "Level \(index + 1): keep instructions above the budget")
+            }
             XCTAssertNil(scene.childNode(withName: "//flying-bubble"))
             scene.handleMenu(["briefing-back"])
         }

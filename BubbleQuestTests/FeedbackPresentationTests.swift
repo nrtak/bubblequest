@@ -65,6 +65,29 @@ final class FeedbackPresentationTests: XCTestCase {
     }
 
     @MainActor
+    func testCampaignCanContinueAcrossBothEarlyFinalesWithoutLosingRewards() throws {
+        for index in Array(19...24) + Array(39...44) {
+            try withTargetPuzzle(targets: [Cell(row: 0, column: 3)], level: index, cleared: index) { scene, profiles in
+                scene.launchShot(angle: 0)
+                scene.setActive(false); scene.setActive(true)
+                let progress = profiles.makeProgress()
+                let shortcut = scene.childNode(withName: "//result-play")
+                if (index + 1).isMultiple(of: 20) {
+                    XCTAssertNotNil(shortcut)
+                    XCTAssertTrue(progress.festivalProject(area: index / 20)?.rewardCollected == true)
+                }
+                scene.handleMenu([shortcut == nil ? "result-next" : "result-play"])
+                XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
+                XCTAssertNil(scene.childNode(withName: "//result"))
+                scene.continueAfterResult() // A second callback must not skip the briefing.
+                scene.handleMenu(["briefing-play"])
+                XCTAssertEqual(progress.checkpoint?.level, index + 1)
+                XCTAssertEqual(progress.levelResults(index).wins, 1)
+            }
+        }
+    }
+
+    @MainActor
     func testCelebrationCreditsVictoryOnceAndClearlyAdvancesToTheNextLevel() throws {
         try withTargetPuzzle(targets: [Cell(row: 0, column: 3)]) { scene, profiles in
             scene.launchShot(angle: 0)
@@ -121,6 +144,20 @@ final class FeedbackPresentationTests: XCTestCase {
             XCTAssertNotNil(scene.childNode(withName: "//result-star-rating"))
             XCTAssertNil(scene.childNode(withName: "//result-earned"))
             XCTAssertTrue(profiles.makeProgress().challengeWon(0))
+        }
+    }
+
+    @MainActor
+    func testSavedChallengeIsNamedConsistentlyOnTitleAndMap() throws {
+        try withTargetPuzzle(targets: [Cell(row: 0, column: 3)], level: 0, cleared: 20, challenge: true) { scene, profiles in
+            scene.showGameMenu()
+            scene.handleMenu(["home"])
+            let play = try XCTUnwrap(scene.childNode(withName: "//start-continue"))
+            XCTAssertTrue(play.children.contains { ($0 as? SKLabelNode)?.text == "Resume challenge 1" })
+            scene.handleMenu(["title-levels"])
+            let resume = try XCTUnwrap(scene.childNode(withName: "//map-resume"))
+            XCTAssertTrue(resume.children.contains { ($0 as? SKLabelNode)?.text == "Resume challenge 1" })
+            XCTAssertTrue(profiles.makeProgress().checkpoint?.challenge == true)
         }
     }
 
@@ -198,6 +235,8 @@ final class FeedbackPresentationTests: XCTestCase {
             scene.handleMenu(["home"]); scene.handleMenu(["start-continue"])
             XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
             scene.handleMenu(["briefing-back"])
+            XCTAssertNotNil(scene.childNode(withName: "//visit-portrait-hana"))
+            scene.handleMenu(["courtyard-levels"])
             XCTAssertNotNil(scene.childNode(withName: "//map-route"))
             XCTAssertEqual(profiles.makeProgress().checkpoint?.shots, before.shots)
             scene.handleMenu(["level-17"])
@@ -245,6 +284,7 @@ final class FeedbackPresentationTests: XCTestCase {
             XCTAssertFalse(progress.hasLearnedObstacle("precision"), "Reading alone does not acknowledge a lesson")
             scene.handleMenu(["briefing-back"])
             XCTAssertFalse(progress.hasLearnedObstacle("precision"), "Backing out leaves the lesson unacknowledged")
+            scene.handleMenu(["courtyard-levels"])
             scene.handleMenu(["level-15"])
             XCTAssertFalse(progress.hasLearnedObstacle("precision"))
             scene.handleMenu(["briefing-play"])

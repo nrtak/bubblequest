@@ -63,7 +63,7 @@ final class CourtyardRefreshTests: XCTestCase {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         scene.didMove(to: SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)))
         XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
-        scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
+        scene.handleMenu(["title-levels"])
         XCTAssertNotNil(scene.childNode(withName: "//map-route"))
         XCTAssertNil(scene.childNode(withName: "//area-next"))
         XCTAssertNil(scene.childNode(withName: "//courtyard-resident"))
@@ -86,6 +86,7 @@ final class CourtyardRefreshTests: XCTestCase {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 320, height: 568))
         view.presentScene(scene); defer { view.presentScene(nil) }
+        scene.handleMenu(["title-visit"])
         XCTAssertNotNil(scene.childNode(withName: "//courtyard-levels"))
         scene.handleMenu(["courtyard-levels"])
         let header = try XCTUnwrap(scene.childNode(withName: "//map-journey-header"))

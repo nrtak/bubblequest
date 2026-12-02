@@ -78,7 +78,7 @@ final class FestivalClarityTests: XCTestCase {
     func testNewPlayerCanFindMapTutorialAndControlsWithoutSideQuest() throws {
         try withScene { scene, progress in
             XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
-            scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
+            scene.handleMenu(["title-levels"])
             XCTAssertNotNil(scene.childNode(withName: "//level-0"))
             XCTAssertTrue(FestivalQuest.all.allSatisfy { !progress.adventure.available($0, unlockedLevel: 0) })
             scene.handleMenu(["level-0"]); scene.handleMenu(["briefing-play"])

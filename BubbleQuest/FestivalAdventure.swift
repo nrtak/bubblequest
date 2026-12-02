@@ -29,12 +29,12 @@ struct FestivalQuest {
     func conversation(step: Int) -> String {
         guard step > 0 else { return invitation }
         switch id {
-        case "lanterns": return step == 1 ? "The blossom charm is back! Let's look for the river charm next." : "Only the star charm is missing now. Then we can light the whole display!"
-        case "parcels": return step == 1 ? "I've tied that tag to its parcel. Let's check by the next stall." : "Just one parcel left. Its owner will be so pleased!"
-        case "pinwheels": return step == 1 ? "That clever bounce gave us our first pinwheel. Let's send a group tumbling!" : "The garden is coming together. One more clever bounce will finish it."
-        case "picnic": return step == 1 ? "The cloth is ready by the river. Can you help bring down our basket?" : "Our basket is packed. Let's gather the last surprise for our friends."
-        case "sparks": return step == 1 ? "Those blue sparks are lovely. Let's add a little coral glow." : "A touch of gold will make our rehearsal shine!"
-        default: return step == 1 ? "The first clue leads past my stall. Let's follow it!" : "A scrap of ribbon! The missing toy must be close."
+        case "lanterns": return step == 1 ? "One blossom charm, back where it belongs!" : "Just the star charm to go!"
+        case "parcels": return step == 1 ? "That's the first parcel sorted!" : "One last tag, and I can deliver them all."
+        case "pinwheels": return step == 1 ? "That bounce set our first pinwheel spinning!" : "One more bounce should do it!"
+        case "picnic": return step == 1 ? "The cloth is spread. Time to pack the basket." : "The basket's ready. Let's call our friends!"
+        case "sparks": return step == 1 ? "Blue looks great against the night sky!" : "Gold will make a lovely finale."
+        default: return step == 1 ? "The trail leads past my stall!" : "A scrap of ribbon! We must be close."
         }
     }
     func artifact(step: Int) -> String {
@@ -46,29 +46,29 @@ struct FestivalQuest {
 
     static let all: [FestivalQuest] = [
         FestivalQuest(id: "parcels", title: "Hana's delivery", area: 0, symbol: "tag.fill",
-                      invitation: "Some parcel tags blew into the market! Will you help me gather them?",
+                      invitation: "The wind scattered my parcel tags!",
                       steps: ["Find the first parcel tag", "Find the next parcel tag", "Bring home the final tag"],
-                      goals: [.clear, .clear, .clear], thanks: "Every parcel has a home again! Your stall bunting is ready."),
+                      goals: [.clear, .clear, .clear], thanks: "Every parcel has a home. Thank you!"),
         FestivalQuest(id: "pinwheels", title: "Ren's pinwheel garden", area: 1, symbol: "sun.max.fill",
-                      invitation: "Let's bring some color back to the courtyard's pinwheel garden.",
+                      invitation: "Help me get these pinwheels spinning!",
                       steps: ["Win with a wall bounce", "Win with a bubble drop", "Win another wall-bounce puzzle"],
-                      goals: [.bounce, .drop, .bounce], thanks: "Look at our garden spin! Choose its new colors."),
+                      goals: [.bounce, .drop, .bounce], thanks: "Look at our garden spin!"),
         FestivalQuest(id: "lanterns", title: "Aki's lantern display", area: 2, symbol: "lightbulb.fill",
-                      invitation: "Three paper charms are missing from my display. Let's find them together.",
+                      invitation: "My lanterns are missing three paper charms.",
                       steps: ["Recover the blossom charm", "Recover the river charm", "Recover the star charm"],
-                      goals: [.clear, .clear, .clear], thanks: "My display is glowing again. Choose your favorite lantern color!"),
+                      goals: [.clear, .clear, .clear], thanks: "You brought the glow back!"),
         FestivalQuest(id: "picnic", title: "Sora's riverside picnic", area: 3, symbol: "basket.fill",
-                      invitation: "A picnic is even better with friends. Can you help gather our supplies?",
+                      invitation: "Will you help me pack our picnic?",
                       steps: ["Find the picnic cloth", "Gather the picnic basket", "Bring the buddies together"],
-                      goals: [.clear, .drop, .clear], thanks: "The picnic is ready! Everyone saved you a lovely spot by the river."),
+                      goals: [.clear, .drop, .clear], thanks: "Lunch is ready! Come sit with us."),
         FestivalQuest(id: "sparks", title: "Yui's fireworks rehearsal", area: 4, symbol: "sparkles",
-                      invitation: "Let's gather three colors for a little fireworks rehearsal.",
+                      invitation: "Let's try three colors for the show!",
                       steps: ["Win after clearing blue sparks", "Win after clearing coral sparks", "Win after clearing golden sparks"],
-                      goals: [.color(2), .color(0), .color(1)], thanks: "What beautiful colors! Pick the glow for our finale."),
+                      goals: [.color(2), .color(0), .color(1)], thanks: "That finale lit up the whole sky!"),
         FestivalQuest(id: "toy", title: "Hana's missing toy", area: 0, symbol: "tennisball.fill",
-                      invitation: "A little toy went missing along the market path. Can you help me follow the clues?",
+                      invitation: "I lost a toy near the stall. Help me look?",
                       steps: ["Find the first clue", "Follow the next clue", "Recover the missing toy"],
-                      goals: [.clear, .clear, .clear], thanks: "You found it! Please take this lucky star pin as a thank-you." )
+                      goals: [.clear, .clear, .clear], thanks: "You found my missing toy!" )
     ]
 }
 

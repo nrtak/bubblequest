@@ -111,6 +111,19 @@ struct FestivalProjectStatus {
         }
         return "One more level and we can " + plans[stage] + "!"
     }
+    var milestonePreview: String {
+        guard !complete else { return "Festival open!" }
+        let goals: [String]
+        switch project.area {
+        case 0: goals = ["Hana's stall", "market parcels", "stall lights", "market day"]
+        case 1: goals = ["Ren's pavilion", "pinwheels", "Ren's lanterns", "the parade"]
+        case 2: goals = ["Aki's arch", "paper lanterns", "lantern lights", "the lantern walk"]
+        default: goals = ["the first setup", "decorations", "festival lights", "opening day"]
+        }
+        let left = nextThreshold - cleared
+        return "\(left) more \(left == 1 ? "level" : "levels") until \(goals[stage])"
+    }
+
     var nextReward: String {
         if complete { return rewardCollected ? "Festival complete • view progress" : "Festival complete • collect Rainbow + Bomb" }
         let left = nextThreshold - cleared

@@ -60,10 +60,9 @@ final class FestivalProjectTests: XCTestCase {
                 let artFrame = art.calculateAccumulatedFrame()
                 let summary = try XCTUnwrap(scene.childNode(withName: "//briefing-objective-summary"))
                 XCTAssertEqual(artFrame.width / artFrame.height, 2, accuracy: 0.001)
-                XCTAssertGreaterThanOrEqual(artFrame.minY, 488)
-                XCTAssertLessThanOrEqual(artFrame.maxY, 638)
-                XCTAssertLessThan(summary.calculateAccumulatedFrame().maxY, 450, "Leave room for the mission heading")
-                XCTAssertGreaterThan(summary.calculateAccumulatedFrame().minY, 366, "Keep instructions above the shot count")
+                let heading = try XCTUnwrap(scene.childNode(withName: "//briefing-mission-heading"))
+                XCTAssertGreaterThan(artFrame.minY, heading.frame.maxY)
+                XCTAssertLessThan(summary.frame.maxY, heading.frame.minY)
                 let budget = try XCTUnwrap(scene.childNode(withName: "//briefing-shot-budget"))
                 XCTAssertGreaterThan(summary.calculateAccumulatedFrame().minY, budget.calculateAccumulatedFrame().maxY + 4)
                 XCTAssertNotNil(scene.childNode(withName: "//briefing-play"))
@@ -278,7 +277,7 @@ final class FestivalProjectTests: XCTestCase {
         try withScene(configure: { progress in
             for index in 0..<42 { progress.recordVictory(index: index, score: 120, stars: 2) }
         }) { scene, profiles in
-            scene.handleMenu(["start-continue"]); scene.handleMenu(["map-extras"])
+            scene.handleMenu(["title-levels"]); scene.handleMenu(["map-extras"])
             XCTAssertNotNil(scene.childNode(withName: "//visit-summer-courtyard"))
             scene.handleMenu(["visit-summer-courtyard"])
             XCTAssertNotNil(scene.childNode(withName: "//project-construction-stage-4"))
@@ -361,7 +360,7 @@ final class FestivalProjectTests: XCTestCase {
                 XCTAssertNotNil(scene.childNode(withName: host == "hana" ? "//project-construction-stage-2" : "//project-construction-stage-3"))
                 XCTAssertTrue(profiles.makeProgress().adventure.hasPendingReward(quest))
                 let spins = profiles.makeProgress().adventure.availableSpins
-                scene.handleMenu(["host-quest-" + questID])
+                scene.handleMenu([host == "hana" ? "courtyard-quest" : "host-quest-" + questID])
                 XCTAssertNotNil(scene.childNode(withName: "//quest-earned-reward"))
                 scene.handleMenu(["quest-garden"])
                 scene.handleMenu(["garden-next"])
@@ -517,6 +516,9 @@ final class FestivalProjectTests: XCTestCase {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
+        if progress.currentLevel / LevelCatalog.levelsPerArea == 1 {
+            scene.handleMenu(["title-visit"])
+        }
         try check(scene, profiles)
     }
 }

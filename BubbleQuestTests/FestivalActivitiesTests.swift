@@ -141,7 +141,7 @@ final class FestivalActivitiesTests: XCTestCase {
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
         scene.handleMenu(["start-adventure"])
-        scene.handleMenu(["map-extras"]); scene.handleMenu(["daily-open"])
+        scene.handleMenu(["area-festival"]); scene.handleMenu(["daily-open"])
         scene.handleMenu(["daily-play"])
         XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
         scene.launchShot(angle: 0)

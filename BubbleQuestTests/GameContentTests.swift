@@ -5,7 +5,7 @@ import SpriteKit
 
 final class GameContentTests: XCTestCase {
     @MainActor
-    func testContinuousJourneyContainsEveryLevel() {
+    func testLevelPagesContainEveryLevel() {
         let suite = "CourtyardPages-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
@@ -15,14 +15,13 @@ final class GameContentTests: XCTestCase {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         scene.didMove(to: SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)))
         scene.handleMenu(["start-adventure"])
-        let route = scene.childNode(withName: "//map-route")!
-        let markers = route.children.filter { $0.name == "locked" || $0.name?.hasPrefix("level-") == true }
-        XCTAssertEqual(markers.count, LevelCatalog.levelCount)
+        var markers = Set<String>()
         for area in LevelCatalog.areas.indices {
-            let level = area * LevelCatalog.levelsPerArea
-            scene.scrollMap(to: FestivalMapLayout.focusedOffset(local: level))
-            XCTAssertFalse(route.childNode(withName: "level-\(level)")!.isHidden)
+            scene.showLevelPage(area: area)
+            let grid = scene.childNode(withName: "//level-grid")!
+            markers.formUnion(grid.children.compactMap(\.name).filter { $0.hasPrefix("level-") })
         }
+        XCTAssertEqual(markers.count, LevelCatalog.levelCount)
     }
 
     func testAdditionalLevelsUseDistinctStartingBoards() {
@@ -268,7 +267,7 @@ final class GameContentTests: XCTestCase {
 
     func testMusicFollowsMenusSceneryAndChallengeMode() {
         XCTAssertEqual(FestivalAudio.track(menu: "title", area: 7, challenge: false), "music-menu")
-        XCTAssertEqual(FestivalAudio.track(menu: "map", area: 7, challenge: false), "music-map")
+        XCTAssertEqual(FestivalAudio.track(menu: "levels", area: 7, challenge: false), "music-map")
         XCTAssertEqual(FestivalAudio.track(menu: "host", area: 0, challenge: false), "music-story")
         XCTAssertEqual(FestivalAudio.track(menu: "game", area: 0, challenge: true), "music-challenge")
         XCTAssertEqual(FestivalAudio.track(menu: "game", area: 0, challenge: false), "music-day")

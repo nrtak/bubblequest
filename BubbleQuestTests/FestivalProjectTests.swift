@@ -24,8 +24,9 @@ final class FestivalProjectTests: XCTestCase {
         }) { scene, _ in
             for (area, feature) in [(1, "pinwheels"), (2, "lanternWalk"), (3, "picnic"), (7, "kites")] {
                 scene.handleMenu(["start-adventure"])
-                scene.scrollMap(to: FestivalMapLayout.focusedOffset(local: area * 20))
-                scene.handleMenu(["map-journey-header"])
+                scene.showLevelPage(area: area)
+                scene.handleMenu(["area-festival"])
+                scene.handleMenu(["festival-progress"])
                 let display = try XCTUnwrap(scene.childNode(withName: "//project-story-illustration"))
                 let frame = display.calculateAccumulatedFrame()
                 XCTAssertGreaterThanOrEqual(frame.minY, 355)
@@ -137,17 +138,18 @@ final class FestivalProjectTests: XCTestCase {
     @MainActor
     func testProjectProgressReturnsToMapBeforeRegularLevelSelection() throws {
         try withScene { scene, profiles in
-            scene.handleMenu(["start-adventure"])
-            let header = try XCTUnwrap(scene.childNode(withName: "//map-journey-header"))
-            XCTAssertTrue(scene.interactionNames(at: header.position).contains("map-journey-header"))
-            scene.handleMenu(["map-journey-header"])
+            scene.handleMenu(["title-visit"])
+            let header = try XCTUnwrap(scene.childNode(withName: "//festival-progress"))
+            XCTAssertTrue(scene.interactionNames(at: header.position).contains("festival-progress"))
+            scene.handleMenu(["festival-progress"])
             XCTAssertNotNil(scene.childNode(withName: "//project-story-illustration"))
             XCTAssertNil(scene.childNode(withName: "//project-play"))
             XCTAssertNil(scene.childNode(withName: "//level-briefing-card"))
             scene.handleMenu(["project-play"])
             XCTAssertNotNil(scene.childNode(withName: "//project-detail-header"), "An old shortcut cannot launch a level")
             scene.handleMenu(["project-back"])
-            XCTAssertNotNil(scene.childNode(withName: "//map-route"))
+            XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
+            scene.handleMenu(["home"]); scene.handleMenu(["title-levels"])
             scene.handleMenu(["level-0"])
             XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
             XCTAssertFalse(profiles.makeProgress().adventure.accepted(FestivalQuest.all[0]))
@@ -160,9 +162,8 @@ final class FestivalProjectTests: XCTestCase {
         try withScene(configure: { progress in
             for index in 0..<36 { progress.recordVictory(index: index, score: 100, stars: 1) }
         }) { scene, profiles in
-            XCTAssertNotNil(scene.childNode(withName: "//courtyard-home"))
-            scene.handleMenu(["courtyard-levels"])
-            scene.handleMenu(["project-site-1-2"])
+            XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
+            scene.handleMenu(["festival-progress"])
             XCTAssertNil(scene.childNode(withName: "//project-play"))
             XCTAssertNil(scene.childNode(withName: "//project-continue"))
             let mastery = try XCTUnwrap(scene.childNode(withName: "//project-mastery"))
@@ -180,7 +181,7 @@ final class FestivalProjectTests: XCTestCase {
             XCTAssertTrue(headings.contains("Replay level 21"), "Optional replays use already-cleared regular levels")
             XCTAssertEqual(profiles.makeProgress().lives(for: 20).available, 5)
             scene.handleMenu(["briefing-back"])
-            let play = try XCTUnwrap(scene.childNode(withName: "//continue-stop"))
+            let play = try XCTUnwrap(scene.childNode(withName: "//start-continue"))
             XCTAssertTrue(play.children.compactMap { ($0 as? SKLabelNode)?.text }.contains("Play level 37"))
         }
     }
@@ -191,11 +192,8 @@ final class FestivalProjectTests: XCTestCase {
             try withScene(configure: { progress in
                 for index in 0..<clears { progress.recordVictory(index: index, score: 100, stars: 1) }
             }) { scene, profiles in
-                scene.handleMenu(["start-adventure"])
-                scene.handleMenu(["map-journey-header"])
-                XCTAssertNotNil(scene.childNode(withName: "//project-visit-host"))
-                scene.handleMenu(["project-visit-host"])
-                let visit = try XCTUnwrap(scene.childNode(withName: "//host-visit"))
+                scene.handleMenu(["title-visit"])
+                let visit = try XCTUnwrap(scene.childNode(withName: "//festival-hub"))
                 let resident = try XCTUnwrap(visit.childNode(withName: "//visit-portrait-" + host) as? SKSpriteNode)
                 let crop = try XCTUnwrap(resident.parent as? SKCropNode)
                 let frame = try XCTUnwrap(crop.maskNode?.frame)
@@ -207,23 +205,27 @@ final class FestivalProjectTests: XCTestCase {
                 XCTAssertGreaterThan(resident.zPosition, building.zPosition)
                 XCTAssertGreaterThan(building.position.x, resident.position.x)
                 XCTAssertGreaterThan(building.xScale, 2)
-                XCTAssertEqual(visit.children.filter { $0.name?.hasPrefix("host-quest-") == true }.count, questIDs.count)
+                XCTAssertEqual(visit.childNode(withName: "festival-quests") != nil, !questIDs.isEmpty)
                 if clears == 0 {
                     let hana = try XCTUnwrap(FestivalHost.all.first { $0.area == area })
                     let alreadyMet = profiles.makeProgress().hasMet(hana)
                     scene.handleMenu(["host-quest-toy"])
-                    XCTAssertNotNil(scene.childNode(withName: "//host-visit"))
+                    XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
                     XCTAssertEqual(profiles.makeProgress().hasMet(hana), alreadyMet)
                 }
                 for id in questIDs {
-                    let button = try XCTUnwrap(scene.childNode(withName: "//host-quest-" + id))
-                    scene.handleMenu(scene.interactionNames(at: button.position))
+                    scene.handleMenu(["festival-quests"])
+                    if questIDs.count > 1 {
+                        let button = try XCTUnwrap(scene.childNode(withName: "//quest-" + id))
+                        scene.handleMenu(scene.interactionNames(at: button.position))
+                    }
                     XCTAssertNotNil(scene.childNode(withName: "//quest-accept"))
                     scene.handleMenu(["quest-dialogue-back"])
-                    XCTAssertNotNil(scene.childNode(withName: "//host-visit"))
+                    if questIDs.count > 1 { scene.handleMenu(["quest-back"]) }
+                    XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
                 }
-                scene.handleMenu(["host-visit-back"])
-                XCTAssertNotNil(scene.childNode(withName: "//map-route"))
+                scene.handleMenu(["home"])
+                XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
                 XCTAssertNil(profiles.makeProgress().checkpoint)
             }
         }
@@ -234,37 +236,35 @@ final class FestivalProjectTests: XCTestCase {
         try withScene(configure: { progress in
             for index in 0..<36 { progress.recordVictory(index: index, score: 100, stars: 1) }
         }) { scene, profiles in
-            let home = try XCTUnwrap(scene.childNode(withName: "//courtyard-home"))
+            let home = try XCTUnwrap(scene.childNode(withName: "//festival-hub"))
             XCTAssertNotNil(home.childNode(withName: "//project-construction-stage-3"))
             XCTAssertNotNil(home.childNode(withName: "//courtyard-pinwheel"))
             XCTAssertNil(home.childNode(withName: "//map-route"))
-            let play = try XCTUnwrap(home.childNode(withName: "continue-stop"))
-            XCTAssertTrue(play.children.compactMap { ($0 as? SKLabelNode)?.text }.contains("Play level 37"))
+            XCTAssertNil(home.childNode(withName: "continue-stop"))
             let ren = try XCTUnwrap(home.childNode(withName: "//visit-portrait-ren") as? SKSpriteNode)
             let body = scene.convert(CGPoint(x: ren.frame.midX, y: ren.frame.midY), from: home)
             let bodyHits = scene.interactionNames(at: body)
             XCTAssertTrue(bodyHits.contains("visit-portrait-ren"))
-            XCTAssertFalse(bodyHits.contains("courtyard-quest"))
+            XCTAssertFalse(bodyHits.contains("festival-quests"))
             scene.handleMenu(bodyHits)
-            XCTAssertNotNil(scene.childNode(withName: "//courtyard-home"))
-            let quest = try XCTUnwrap(home.childNode(withName: "courtyard-quest"))
+            XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
+            let quest = try XCTUnwrap(home.childNode(withName: "festival-quests"))
             XCTAssertLessThan(quest.frame.maxY, ren.frame.minY)
-            XCTAssertLessThan(play.frame.maxX, quest.frame.minX)
+            XCTAssertNil(home.childNode(withName: "courtyard-levels"))
             let questHits = scene.interactionNames(at: scene.convert(quest.position, from: home))
-            XCTAssertTrue(questHits.contains("courtyard-quest"))
+            XCTAssertTrue(questHits.contains("festival-quests"))
             scene.handleMenu(questHits)
             XCTAssertNotNil(scene.childNode(withName: "//quest-accept"))
             scene.handleMenu(["quest-dialogue-back"])
             scene.handleMenu(["album-open"])
             scene.handleMenu(["album-back"])
-            XCTAssertNotNil(scene.childNode(withName: "//courtyard-home"))
-            scene.handleMenu(["courtyard-levels"])
+            XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
+            scene.handleMenu(["home"]); scene.handleMenu(["title-levels"])
             XCTAssertNotNil(scene.childNode(withName: "//level-20"))
-            scene.handleMenu(["courtyard-return"])
-            scene.handleMenu(["continue-stop"])
+            scene.handleMenu(["level-36"])
             XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
             scene.handleMenu(["briefing-back"])
-            XCTAssertNotNil(scene.childNode(withName: "//courtyard-home"))
+            XCTAssertNotNil(scene.childNode(withName: "//level-grid"))
             let progress = profiles.makeProgress()
             XCTAssertEqual(progress.lives(for: 36).available, 5)
             XCTAssertNil(progress.checkpoint)
@@ -277,17 +277,16 @@ final class FestivalProjectTests: XCTestCase {
         try withScene(configure: { progress in
             for index in 0..<42 { progress.recordVictory(index: index, score: 120, stars: 2) }
         }) { scene, profiles in
-            scene.handleMenu(["title-levels"]); scene.handleMenu(["map-extras"])
-            XCTAssertNotNil(scene.childNode(withName: "//visit-summer-courtyard"))
-            scene.handleMenu(["visit-summer-courtyard"])
+            scene.handleMenu(["title-levels"]); scene.handleMenu(["area-prev"])
+            scene.handleMenu(["area-festival"])
             XCTAssertNotNil(scene.childNode(withName: "//project-construction-stage-4"))
-            scene.handleMenu(["continue-stop"])
+            scene.handleMenu(["home"]); scene.handleMenu(["start-continue"])
             let card = try XCTUnwrap(scene.childNode(withName: "//level-briefing-card"))
             let overlay = try XCTUnwrap(card.parent)
             XCTAssertTrue(overlay.children.compactMap { ($0 as? SKLabelNode)?.text }.contains("Level 43"))
             XCTAssertEqual(profiles.makeProgress().currentLevel, 42)
             scene.handleMenu(["briefing-back"])
-            XCTAssertNotNil(scene.childNode(withName: "//map-route"))
+            XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
         }
     }
 
@@ -301,10 +300,10 @@ final class FestivalProjectTests: XCTestCase {
                                          bag: [0], rainbow: 1, bomb: 1, play: QuestPlay(), goal: PuzzleGoal()))
         }) { scene, profiles in
             XCTAssertNotNil(scene.childNode(withName: "//project-construction-stage-0"))
-            scene.handleMenu(["continue-stop"]); scene.handleMenu(["briefing-play"])
+            scene.handleMenu(["home"]); scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
             scene.launchShot(angle: 0); scene.setActive(false); scene.setActive(true)
             scene.handleMenu(["result-next"])
-            XCTAssertNotNil(scene.childNode(withName: "//courtyard-home"))
+            XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
             XCTAssertNotNil(scene.childNode(withName: "//project-construction-stage-1"))
             XCTAssertEqual(profiles.makeProgress().currentLevel, 25)
         }
@@ -319,7 +318,7 @@ final class FestivalProjectTests: XCTestCase {
             progress.save(GameCheckpoint(level: 33, board: board, shots: 7, score: 125, current: 0, next: 0,
                                          bag: [0], rainbow: 1, bomb: 0, play: QuestPlay(), shotsFired: 2, goal: PuzzleGoal()))
         }) { scene, profiles in
-            scene.handleMenu(["courtyard-quest"]); scene.handleMenu(["quest-accept"])
+            scene.handleMenu(["festival-quests"]); scene.handleMenu(["quest-accept"])
             XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
             scene.handleMenu(["briefing-play"])
             scene.setActive(false)
@@ -360,7 +359,7 @@ final class FestivalProjectTests: XCTestCase {
                 XCTAssertNotNil(scene.childNode(withName: host == "hana" ? "//project-construction-stage-2" : "//project-construction-stage-3"))
                 XCTAssertTrue(profiles.makeProgress().adventure.hasPendingReward(quest))
                 let spins = profiles.makeProgress().adventure.availableSpins
-                scene.handleMenu([host == "hana" ? "courtyard-quest" : "host-quest-" + questID])
+                scene.handleMenu(["festival-quests"])
                 XCTAssertNotNil(scene.childNode(withName: "//quest-earned-reward"))
                 scene.handleMenu(["quest-garden"])
                 scene.handleMenu(["garden-next"])
@@ -392,35 +391,37 @@ final class FestivalProjectTests: XCTestCase {
             let invitation = try XCTUnwrap(scene.childNode(withName: "//host-milestone-caption") as? SKLabelNode)
             XCTAssertEqual(invitation.text, "Ren: One more level and we can light these lanterns!")
             XCTAssertNotNil(scene.childNode(withName: "//pavilion-lantern-unlit"))
-            scene.handleMenu(["continue-stop"]); scene.handleMenu(["briefing-play"])
+            scene.handleMenu(["home"]); scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
             scene.launchShot(angle: 0); scene.setActive(false); scene.setActive(true)
             func title(_ name: String) -> String? {
                 scene.childNode(withName: "//" + name)?.children.compactMap { ($0 as? SKLabelNode)?.text }.first
             }
-            XCTAssertEqual(title("result-next"), "Light the lanterns")
+            XCTAssertEqual(title("result-next"), "Visit now")
             scene.handleMenu(["result-next"])
             XCTAssertNotNil(scene.childNode(withName: "//project-construction-stage-3"))
             XCTAssertNotNil(scene.childNode(withName: "//pavilion-lantern-lit"))
-            XCTAssertEqual(title("courtyard-quest"), "Claim pinwheel\ndecoration")
-            XCTAssertEqual(title("continue-stop"), "Play level 36")
+            XCTAssertEqual(title("festival-quests"), "Side quests")
+            XCTAssertNotNil(scene.childNode(withName: "//quest-gift-badge"))
+            XCTAssertEqual(scene.childNode(withName: "//daily-open")?.position, CGPoint(x: 195, y: 235))
+            XCTAssertNil(title("continue-stop"))
             let spins = profiles.makeProgress().adventure.availableSpins
-            scene.handleMenu(["courtyard-quest"])
+            scene.handleMenu(["festival-quests"])
             XCTAssertNotNil(scene.childNode(withName: "//quest-earned-reward"))
             scene.handleMenu(["quest-dialogue-back"])
-            XCTAssertEqual(title("courtyard-quest"), "Ren’s quest")
+            XCTAssertEqual(title("festival-quests"), "Side quests")
             XCTAssertFalse(profiles.makeProgress().adventure.hasPendingReward(quest))
             XCTAssertEqual(profiles.makeProgress().adventure.availableSpins, spins)
-            scene.handleMenu(["courtyard-levels"])
-            scene.handleMenu(["courtyard-return"])
+            scene.handleMenu(["home"]); scene.handleMenu(["title-visit"])
             XCTAssertNil(scene.childNode(withName: "//pavilion-lantern-unlit"))
             XCTAssertNotNil(scene.childNode(withName: "//pavilion-lantern-lit"))
-            let home = try XCTUnwrap(scene.childNode(withName: "//courtyard-home"))
+            let home = try XCTUnwrap(scene.childNode(withName: "//festival-hub"))
             XCTAssertNil(home.action(forKey: "pavilion-light-chime"))
-            XCTAssertEqual(title("continue-stop"), "Play level 36")
-            let play = try XCTUnwrap(scene.childNode(withName: "//continue-stop"))
+            scene.handleMenu(["home"])
+            let play = try XCTUnwrap(scene.childNode(withName: "//start-continue"))
+            XCTAssertTrue(play.children.contains { ($0 as? SKLabelNode)?.text == "Play level 36" })
             let center = scene.convert(CGPoint.zero, from: play)
             let hits = scene.interactionNames(at: center)
-            XCTAssertFalse(hits.contains("courtyard-quest"))
+            XCTAssertFalse(hits.contains("festival-quests"))
             scene.handleMenu(hits)
             XCTAssertNotNil(scene.childNode(withName: "//briefing-play"))
         }
@@ -436,7 +437,7 @@ final class FestivalProjectTests: XCTestCase {
         }) { scene, profiles in
             let caption = try XCTUnwrap(scene.childNode(withName: "//host-milestone-caption") as? SKLabelNode)
             XCTAssertEqual(caption.text, "Clear one new level here and the lanterns glow")
-            scene.handleMenu(["continue-stop"]); scene.handleMenu(["briefing-play"])
+            scene.handleMenu(["home"]); scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
             scene.launchShot(angle: 0); scene.setActive(false)
             let result = try XCTUnwrap(scene.childNode(withName: "//result"))
             XCTAssertNil(result.childNode(withName: "//pavilion-lantern-unlit"))
@@ -457,10 +458,10 @@ final class FestivalProjectTests: XCTestCase {
             progress.save(GameCheckpoint(level: 33, board: board, shots: 8, score: 0, current: 0, next: 0,
                                          bag: [0], rainbow: 1, bomb: 1, play: QuestPlay(), goal: PuzzleGoal()))
         }) { scene, profiles in
-            scene.handleMenu(["continue-stop"]); scene.handleMenu(["briefing-play"])
+            scene.handleMenu(["home"]); scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
             scene.launchShot(angle: 0); scene.setActive(false); scene.setActive(true)
             let next = try XCTUnwrap(scene.childNode(withName: "//result-next"))
-            XCTAssertTrue(next.children.contains { ($0 as? SKLabelNode)?.text == "Play level 35" })
+            XCTAssertTrue(next.children.contains { ($0 as? SKLabelNode)?.text == "Next level" })
             let feature = try XCTUnwrap(scene.childNode(withName: "//result-earned"))
             let lamps = feature.children.filter { $0.name == "pavilion-lantern-unlit" }
             XCTAssertEqual(lamps.count, 2)
@@ -471,7 +472,7 @@ final class FestivalProjectTests: XCTestCase {
             XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
             XCTAssertEqual(profiles.makeProgress().lives(for: 34).available, 5)
             scene.handleMenu(["briefing-back"])
-            XCTAssertNotNil(scene.childNode(withName: "//courtyard-home"))
+            XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
         }
     }
 
@@ -490,8 +491,7 @@ final class FestivalProjectTests: XCTestCase {
             scene.continueAfterResult()
             XCTAssertNotNil(scene.childNode(withName: "//project-story-illustration"))
             scene.handleMenu(["project-back"])
-            scene.scrollMap(to: FestivalMapLayout.focusedOffset(local: 0))
-            scene.handleMenu(["map-journey-header"])
+            scene.handleMenu(["festival-progress"])
             XCTAssertEqual(profiles.makeProgress().adventure.rainbowGifts, 1)
         }
     }

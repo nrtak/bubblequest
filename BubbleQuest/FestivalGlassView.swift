@@ -15,7 +15,7 @@ struct FestivalGlassView: UIViewRepresentable {
 enum FestivalGlassPolicy {
     static func enabled(menu: String, preference: Bool, reduceTransparency: Bool, highContrast: Bool) -> Bool {
         preference && !reduceTransparency && !highContrast &&
-            ["title", "map", "settings", "control-settings", "sound-levels"].contains(menu)
+            ["title", "levels", "settings", "control-settings", "sound-levels"].contains(menu)
     }
 }
 

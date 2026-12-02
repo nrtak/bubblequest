@@ -111,6 +111,15 @@ struct FestivalProjectStatus {
         }
         return "One more level and we can " + plans[stage] + "!"
     }
+    var nearbyMilestone: String? {
+        let left = nextThreshold - cleared
+        guard !complete, (1...2).contains(left) else { return nil }
+        if project.area == 1 && stage == 2 {
+            return "\(left) more \(left == 1 ? "level" : "levels") to light Ren's lanterns"
+        }
+        return milestonePreview
+    }
+
     var milestonePreview: String {
         guard !complete else { return "Festival open!" }
         let goals: [String]

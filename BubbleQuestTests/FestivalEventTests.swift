@@ -28,7 +28,9 @@ final class FestivalEventTests: XCTestCase {
                 XCTAssertEqual(progress.checkpoint?.shots, before.shots)
                 XCTAssertEqual(progress.checkpoint?.goal, before.goal)
                 XCTAssertEqual(progress.lives(for: index).available, 5)
-                scene.handleMenu(["objective-close"])
+                scene.handleMenu(["objective-back"])
+                XCTAssertNotNil(scene.childNode(withName: "//game-resume"))
+                scene.handleMenu(["game-resume"])
                 XCTAssertNil(scene.childNode(withName: "//objective-instructions"))
                 XCTAssertNil(scene.childNode(withName: "//flying-bubble"))
             }
@@ -154,7 +156,7 @@ final class FestivalEventTests: XCTestCase {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
-        scene.handleMenu([scene.childNode(withName: "//courtyard-home") == nil ? "start-continue" : "continue-stop"]); scene.handleMenu(["briefing-play"])
+        scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
         try check(scene, progress)
     }
 }

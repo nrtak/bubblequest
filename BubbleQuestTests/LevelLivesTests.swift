@@ -89,7 +89,7 @@ final class LevelLivesTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(scene.childNode(withName: "//lives-play")).isHidden)
         XCTAssertEqual(profiles.makeProgress().attempts(0), 0)
         scene.handleMenu(["lives-map"])
-        XCTAssertNotNil(scene.childNode(withName: "//map-route"))
+        XCTAssertNotNil(scene.childNode(withName: "//level-grid"))
     }
 
     @MainActor

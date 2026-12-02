@@ -84,7 +84,7 @@ final class ReleasePolishTests: XCTestCase {
             XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 195, y: 410)).contains("start-continue"))
             XCTAssertTrue(scene.isMenuControl(["start-continue"]))
             XCTAssertFalse(scene.isMenuControl(["title-illustration"]))
-            let account = try XCTUnwrap(scene.childNode(withName: "//players"))
+            let account = try XCTUnwrap(scene.childNode(withName: "//title-visit"))
             let text = try XCTUnwrap(account.children.compactMap { $0 as? SKLabelNode }.first)
             XCTAssertEqual(text.verticalAlignmentMode, .center)
             XCTAssertEqual(text.position.y, 0)

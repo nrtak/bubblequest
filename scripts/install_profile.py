@@ -23,4 +23,4 @@ pathlib.Path('build').mkdir(exist_ok=True)
 with open('build/ExportOptions.plist', 'wb') as output:
     plistlib.dump({'method': 'app-store-connect', 'teamID': team, 'signingStyle': 'manual',
                   'signingCertificate': 'Apple Distribution', 'provisioningProfiles': {bundle: profile['UUID']},
-                  'manageAppVersionAndBuildNumber': False}, output)
+                  'testFlightInternalTestingOnly': True, 'manageAppVersionAndBuildNumber': False}, output)

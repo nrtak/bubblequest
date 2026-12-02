@@ -987,6 +987,49 @@ final class FestivalScene: SKScene {
         label("20 new levels • Side quests are optional", size: 10, point: CGPoint(x: 0, y: -42), parent: strip)
     }
 
+    /// Frame a conversation across the width of the scene. The artwork ends at the
+    /// footer, so the bottom of each painted portrait reads as a waist-up crop.
+    @discardableResult
+    private func addVisitArt(status: FestivalProjectStatus, portrait: SKTexture, id: String,
+                             bottom: CGFloat, to overlay: SKNode) -> (art: SKCropNode, building: SKNode, resident: SKSpriteNode) {
+        let width = size.width
+        if let scenery = overlay.children.first as? SKSpriteNode, let texture = scenery.texture {
+            let band = CGSize(width: width, height: size.height - bottom)
+            let source = texture.size()
+            let scale = max(band.width / source.width, band.height / source.height)
+            let fraction = CGSize(width: band.width / (source.width * scale), height: band.height / (source.height * scale))
+            // Keep the painted street at the bottom of the frame on every visit.
+            scenery.texture = SKTexture(rect: CGRect(x: (1 - fraction.width) / 2, y: 0, width: fraction.width, height: fraction.height), in: texture)
+            scenery.size = band
+            scenery.position = CGPoint(x: width / 2, y: bottom + band.height / 2)
+        }
+        let footer = SKSpriteNode(color: FestivalStyle.ink, size: CGSize(width: width, height: bottom))
+        footer.position = CGPoint(x: width / 2, y: bottom / 2)
+        overlay.addChild(footer)
+
+        let art = SKCropNode()
+        let height = 688 - bottom
+        let mask = SKSpriteNode(color: .white, size: CGSize(width: width, height: height))
+        mask.position = CGPoint(x: width / 2, y: bottom + height / 2)
+        art.maskNode = mask
+        overlay.addChild(art)
+
+        let building = projectDisplay(status.project, stage: status.stage, includeGuests: false)
+        let scale = min(2.30, (height - 30) / 144)
+        building.setScale(scale)
+        building.position = CGPoint(x: width * 0.68, y: bottom + min(112, height - 132 * scale - 12))
+        art.addChild(building)
+
+        let side = min(324, height)
+        let resident = SKSpriteNode(texture: portrait, size: CGSize(width: side, height: side))
+        resident.name = "visit-portrait-" + id
+        resident.anchorPoint = CGPoint(x: 0.5, y: 0)
+        resident.position = CGPoint(x: width * 0.275, y: bottom - 5)
+        resident.zPosition = 2
+        art.addChild(resident)
+        return (art, building, resident)
+    }
+
     private func showCourtyardHome(area: Int = 1, revealStage: Bool = false) {
         guard (0...2).contains(area), let host = FestivalHost.all.first(where: { $0.area == area }),
               progress.hostIsAvailable(host), let status = progress.festivalProject(area: area) else { return }
@@ -996,14 +1039,8 @@ final class FestivalScene: SKScene {
         menuKind = courtyardIsHome ? "courtyard-home" : "host-visit"
         let overlay = makeMenu(background: LevelCatalog.areas[area].background)
         overlay.name = menuKind
-        // Ground the pavilion on the deck in the painting. The footer sits below it.
-        if let scenery = overlay.children.first as? SKSpriteNode {
-            scenery.anchorPoint = CGPoint(x: 0.5, y: 1)
-            scenery.size = CGSize(width: size.width, height: 624)
-            scenery.position = CGPoint(x: 195, y: 844)
-        }
-        let footer = SKSpriteNode(color: FestivalStyle.ink, size: CGSize(width: size.width, height: 220))
-        footer.position = CGPoint(x: 195, y: 110); overlay.addChild(footer)
+        let (art, pavilion, resident) = addVisitArt(status: status, portrait: atlasTexture("festival-hosts", index: host.portraitIndex),
+                                                    id: host.id, bottom: 220, to: overlay)
 
         let header = panel(width: 342, height: 84, point: CGPoint(x: 195, y: 733), parent: overlay)
         let saved = progress.checkpoint
@@ -1037,13 +1074,11 @@ final class FestivalScene: SKScene {
             fitLabel(text, width: 312)
         }
 
-        let pavilion = projectDisplay(status.project, stage: status.stage, includeGuests: false)
-        pavilion.setScale(1.48); pavilion.position = CGPoint(x: 236, y: 252); overlay.addChild(pavilion)
         let lightingPavilion = area == Self.summerCourtyard && status.stage == 3 && revealStage
         let firstLight = 0.48, secondLight = 0.92
         if revealStage && status.stage > 0 && !FestivalStyle.quiet {
             let before = projectDisplay(status.project, stage: status.stage - 1, includeGuests: false)
-            before.setScale(pavilion.xScale); before.position = pavilion.position; overlay.addChild(before)
+            before.setScale(pavilion.xScale); before.position = pavilion.position; art.addChild(before)
             if lightingPavilion, let oldPainting = before.childNode(withName: "//project-painted-illustration") as? SKSpriteNode {
                 let lamps = addPavilionLanterns(to: oldPainting, lit: false)
                 for (lamp, delay) in zip(lamps, [firstLight, secondLight]) {
@@ -1063,21 +1098,10 @@ final class FestivalScene: SKScene {
             let palette: [UIColor] = [FestivalStyle.coral, FestivalStyle.brass, FestivalStyle.teal]
             let style = quests.first.flatMap { progress.adventure.completed($0) ? progress.adventure.style($0) : nil } ?? 0
             let wheel = courtyardPinwheel(color: palette[style], unveiling: revealStage && status.stage == 2)
-            wheel.name = "courtyard-pinwheel"; wheel.position = CGPoint(x: 119, y: 314)
-            overlay.addChild(wheel)
+            wheel.name = "courtyard-pinwheel"; wheel.position = CGPoint(x: 298, y: pavilion.position.y + 35)
+            wheel.zPosition = 1; art.addChild(wheel)
         }
 
-        let resident = SKSpriteNode(imageNamed: "festival-\(host.id)-standing")
-        resident.name = "courtyard-\(host.id)-standing"
-        resident.anchorPoint = CGPoint(x: 0.5, y: 0)
-        resident.setScale(254 / resident.size.height)
-        resident.position = CGPoint(x: area == 2 ? 80 : 73, y: 234)
-        let shadow = SKShapeNode(ellipseOf: CGSize(width: resident.frame.width * 0.70, height: 9))
-        shadow.fillColor = UIColor.black.withAlphaComponent(0.19)
-        shadow.strokeColor = .clear
-        shadow.position = CGPoint(x: resident.position.x, y: resident.position.y + 2)
-        overlay.addChild(shadow)
-        overlay.addChild(resident)
         if area == Self.summerCourtyard && (status.stage == 2 || status.stage == 3),
            let painting = pavilion.childNode(withName: "//project-painted-illustration") as? SKSpriteNode {
             addPavilionLanterns(to: painting, lit: status.stage == 3)
@@ -1094,11 +1118,11 @@ final class FestivalScene: SKScene {
         if parcelDelivery || lanternLighting {
             let prop = parcelDelivery ? questIcon("shippingbox.fill", size: 22, color: FestivalStyle.brass) : rescueObject(kind: .lanterns)
             prop.name = parcelDelivery ? "market-parcel" : "walk-lantern"
-            let destination = CGPoint(x: 196, y: parcelDelivery ? 328 : 360)
+            let destination = CGPoint(x: pavilion.position.x + 29, y: pavilion.position.y + (parcelDelivery ? 50 : 78))
             prop.position = destination
-            overlay.addChild(prop)
+            prop.zPosition = 3; art.addChild(prop)
             if revealStage && !FestivalStyle.quiet {
-                prop.position = CGPoint(x: resident.frame.maxX - 4, y: resident.frame.midY)
+                prop.position = CGPoint(x: resident.position.x + 54, y: resident.position.y + resident.size.height * 0.32)
                 let lift = SKAction.move(to: CGPoint(x: destination.x, y: max(destination.y, prop.position.y) + 12), duration: 0.42)
                 lift.timingMode = .easeOut
                 prop.run(.sequence([lift, .move(to: destination, duration: 0.22)]))
@@ -2134,18 +2158,18 @@ private extension FestivalScene {
     }
 
     internal func showNeighbor(_ neighbor: FestivalNeighbor) {
-        guard progress.neighborIsAvailable(neighbor) else { return }
+        guard progress.neighborIsAvailable(neighbor), let project = progress.festivalProject(area: neighbor.area) else { return }
         questArea = neighbor.area
         if menuKind != "neighbor-detail" { neighborFromMap = menuKind == "map" }
         let met = progress.hasMet(neighbor)
         progress.markMet(neighbor)
         menuKind = "neighbor-detail"
         let overlay = makeMenu(background: LevelCatalog.areas[neighbor.area].background)
-        label("Meet \(neighbor.name)", size: 30, point: CGPoint(x: 195, y: 742), parent: overlay)
-        let portrait = SKSpriteNode(texture: neighborTexture(neighbor), size: CGSize(width: 300, height: 300))
-        portrait.position = CGPoint(x: 195, y: 560); overlay.addChild(portrait)
-        panel(width: 342, height: 170, point: CGPoint(x: 195, y: 317), parent: overlay)
-        paragraph(met ? neighbor.greeting : neighbor.introduction, y: 350, parent: overlay)
+        addVisitArt(status: project, portrait: neighborTexture(neighbor), id: neighbor.id, bottom: 366, to: overlay)
+        panel(width: 332, height: 64, point: CGPoint(x: 195, y: 735), parent: overlay)
+        label("Meet \(neighbor.name)", size: 30, point: CGPoint(x: 195, y: 727), parent: overlay)
+        panel(width: 342, height: 170, point: CGPoint(x: 195, y: 281), parent: overlay)
+        paragraph(met ? neighbor.greeting : neighbor.introduction, y: 314, parent: overlay)
         menuButton("Neighbors", name: "neighbors", point: CGPoint(x: 195, y: 163), parent: overlay, height: 44)
         menuButton("Back", name: "neighbor-back", point: CGPoint(x: 195, y: 92), parent: overlay, height: 44)
     }
@@ -3741,21 +3765,16 @@ private extension FestivalScene {
         introHost = host
         menuKind = "host"
         let overlay = makeMenu(background: LevelCatalog.areas[host.area].background)
+        if let project = progress.festivalProject(area: host.area) {
+            addVisitArt(status: project, portrait: atlasTexture("festival-hosts", index: host.portraitIndex),
+                        id: host.id, bottom: 360, to: overlay)
+        }
         panel(width: 332, height: 75, point: CGPoint(x: 195, y: 735), parent: overlay)
         label("Meet \(host.name)", size: 29, point: CGPoint(x: 195, y: 742), parent: overlay)
         label(host.role, size: 15, point: CGPoint(x: 195, y: 714), parent: overlay)
-        let portrait = SKSpriteNode(texture: atlasTexture("festival-hosts", index: host.portraitIndex), size: CGSize(width: 304, height: 304))
-        portrait.position = CGPoint(x: 195, y: 529)
-        overlay.addChild(portrait)
-        let stationSymbol = ["basket.fill", "leaf.fill", "lightbulb.fill", "cup.and.saucer.fill", "sparkles"][host.area]
-        if let image = UIImage(systemName: stationSymbol)?.withTintColor(.systemYellow, renderingMode: .alwaysOriginal) {
-            let prop = SKSpriteNode(texture: SKTexture(image: image), size: CGSize(width: 36, height: 36))
-            prop.position = CGPoint(x: 320, y: 426)
-            overlay.addChild(prop)
-        }
-        panel(width: 340, height: 155, point: CGPoint(x: 195, y: 302), parent: overlay)
-        paragraph(host.introduction[min(dialoguePage, host.introduction.count - 1)], y: 311, parent: overlay)
-        label("\(dialoguePage + 1)/\(host.introduction.count)", size: 13, point: CGPoint(x: 195, y: 247), parent: overlay)
+        panel(width: 340, height: 155, point: CGPoint(x: 195, y: 282.5), parent: overlay)
+        paragraph(host.introduction[min(dialoguePage, host.introduction.count - 1)], y: 292, parent: overlay)
+        label("\(dialoguePage + 1)/\(host.introduction.count)", size: 13, point: CGPoint(x: 195, y: 227), parent: overlay)
         menuButton(dialoguePage == host.introduction.count - 1 ? "Let's go!" : "Next", name: "dialogue-next", point: CGPoint(x: 195, y: 142), parent: overlay, height: 44)
         menuButton("Back", name: "dialogue-back", point: CGPoint(x: 195, y: 84), parent: overlay, width: 132, height: 44)
     }

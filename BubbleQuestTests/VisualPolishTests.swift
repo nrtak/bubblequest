@@ -36,6 +36,37 @@ final class VisualPolishTests: XCTestCase {
     }
 
     @MainActor
+    func testEveryFestivalGreetingFramesTheResidentWithTheLocalProject() throws {
+        try withScene { scene, _, profiles in
+            let progress = profiles.makeProgress()
+            progress.recordVictory(index: LevelCatalog.levelCount - 1, score: 100, stars: 1)
+
+            func checkGreeting(id: String, area: Int, button: String) throws {
+                let resident = try XCTUnwrap(scene.childNode(withName: "//visit-portrait-" + id) as? SKSpriteNode)
+                let crop = try XCTUnwrap(resident.parent as? SKCropNode)
+                let mask = try XCTUnwrap(crop.maskNode)
+                let status = try XCTUnwrap(progress.festivalProject(area: area))
+                let building = try XCTUnwrap(crop.childNode(withName: "project-construction-stage-\(status.stage)"))
+                XCTAssertNotNil(building.childNode(withName: "//project-feature-\(status.project.displayStyle)"))
+                XCTAssertGreaterThan(resident.size.height, 300)
+                XCTAssertLessThan(resident.frame.maxY, mask.frame.maxY)
+                XCTAssertLessThanOrEqual(resident.frame.minY, mask.frame.minY)
+                let control = try XCTUnwrap(scene.childNode(withName: "//" + button))
+                XCTAssertLessThan(control.frame.maxY, mask.frame.minY)
+            }
+
+            for host in FestivalHost.all {
+                scene.showHost(host)
+                try checkGreeting(id: host.id, area: host.area, button: "dialogue-next")
+            }
+            for neighbor in FestivalNeighbor.all {
+                scene.showNeighbor(neighbor)
+                try checkGreeting(id: neighbor.id, area: neighbor.area, button: "neighbor-back")
+            }
+        }
+    }
+
+    @MainActor
     func testNeighborListStaysInTheAreaOfTheCharacterJustMet() throws {
         try withScene { scene, _, profiles in
             let progress = profiles.makeProgress()

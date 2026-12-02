@@ -17,10 +17,11 @@ final class CourtyardWelcomeTests: XCTestCase {
             let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
             view.presentScene(scene); defer { view.presentScene(nil) }
             if area == 1 {
+                scene.handleMenu(["title-visit"])
                 XCTAssertNotNil(scene.childNode(withName: "//courtyard-home"))
                 scene.handleMenu(["courtyard-levels"])
             } else {
-                scene.handleMenu(["start-continue"])
+                scene.handleMenu(["title-levels"])
             }
             XCTAssertNil(scene.childNode(withName: "//courtyard-welcome-explore"))
             XCTAssertNotNil(scene.childNode(withName: "//map-route"))

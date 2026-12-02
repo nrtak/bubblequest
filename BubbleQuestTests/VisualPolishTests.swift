@@ -13,7 +13,7 @@ final class VisualPolishTests: XCTestCase {
             var seen = Set<String>()
             for level in LevelCatalog.levels where seen.insert(level.gameplayBackground).inserted {
                 if seen.count == 1 {
-                    scene.handleMenu(["start-continue"])
+                    scene.handleMenu(["title-levels"])
                 } else {
                     scene.showGameMenu()
                     scene.handleMenu(["game-map"])
@@ -53,14 +53,60 @@ final class VisualPolishTests: XCTestCase {
                 XCTAssertLessThanOrEqual(resident.frame.minY, mask.frame.minY)
                 let control = try XCTUnwrap(scene.childNode(withName: "//" + button))
                 XCTAssertLessThan(control.frame.maxY, mask.frame.minY)
+                let speech = try XCTUnwrap(scene.childNode(withName: "//resident-speech"))
+                let words = try XCTUnwrap(speech.childNode(withName: "resident-speech-text") as? SKLabelNode)
+                let scenery = try XCTUnwrap(scene.childNode(withName: "//visit-scenery") as? SKSpriteNode)
+                XCTAssertTrue(scenery.frame.insetBy(dx: -0.01, dy: -0.01).contains(CGRect(origin: .zero, size: scene.size)))
+                XCTAssertEqual(resident.frame.midX, speech.position.x, accuracy: 0.01)
+                XCTAssertGreaterThan(resident.frame.minX, 0)
+                XCTAssertLessThan(resident.frame.maxX, scene.size.width)
+                let sibling = button == "dialogue-next" ? "dialogue-back" : "neighbors"
+                if let other = scene.childNode(withName: "//" + sibling) {
+                    XCTAssertEqual(other.position.y, control.position.y)
+                    XCTAssertFalse(other.frame.intersects(control.frame))
+                } else {
+                    XCTAssertEqual(control.position.x, speech.position.x)
+                    XCTAssertEqual((control.children.first as? SKLabelNode)?.text, "Done")
+                }
+                for device in [CGSize(width: 375, height: 667), CGSize(width: 768, height: 1024)] {
+                    let scale = min(device.width / scene.size.width, device.height / scene.size.height)
+                    XCTAssertGreaterThanOrEqual(control.frame.height * scale, 44)
+                }
+                XCTAssertNotNil(scenery.texture)
+                XCTAssertGreaterThan(speech.frame.maxY, mask.frame.minY)
+                XCTAssertLessThan(speech.calculateAccumulatedFrame().maxY, mask.frame.minY + 24)
+                XCTAssertGreaterThan(speech.zPosition, resident.zPosition)
+                XCTAssertGreaterThan(speech.frame.minY, control.frame.maxY)
+                XCTAssertGreaterThanOrEqual(words.fontSize, 16)
+                XCTAssertGreaterThan(words.frame.minY, -70)
+                XCTAssertLessThan(words.frame.maxY, 25)
+                XCTAssertLessThan(words.frame.maxX, 161)
             }
 
             for host in FestivalHost.all {
+                let status = try XCTUnwrap(progress.festivalProject(area: host.area))
+                for stage in 0...4 {
+                    let display = scene.projectDisplay(status.project, stage: stage, includeGuests: false)
+                    XCTAssertEqual(display.childNode(withName: "//canopy-emblem") != nil, stage > 0 && host.area < 3)
+                }
                 scene.showHost(host)
+                XCTAssertEqual((scene.childNode(withName: "//dialogue-back")?.children.first as? SKLabelNode)?.text, "Close")
                 try checkGreeting(id: host.id, area: host.area, button: "dialogue-next")
+                scene.handleMenu(["dialogue-next"])
+                XCTAssertEqual((scene.childNode(withName: "//dialogue-back")?.children.first as? SKLabelNode)?.text, "Back")
+                try checkGreeting(id: host.id, area: host.area, button: "dialogue-next")
+                scene.handleMenu(["dialogue-next"])
+                scene.showHost(host)
+                XCTAssertNil(scene.childNode(withName: "//dialogue-back"))
+                XCTAssertEqual((scene.childNode(withName: "//resident-speech-text") as? SKLabelNode)?.text, host.greeting)
+                try checkGreeting(id: host.id, area: host.area, button: "dialogue-next")
+                scene.handleMenu(["dialogue-next"])
             }
             for neighbor in FestivalNeighbor.all {
                 scene.showNeighbor(neighbor)
+                try checkGreeting(id: neighbor.id, area: neighbor.area, button: "neighbor-back")
+                scene.showNeighbor(neighbor)
+                XCTAssertEqual((scene.childNode(withName: "//resident-speech-text") as? SKLabelNode)?.text, neighbor.greeting)
                 try checkGreeting(id: neighbor.id, area: neighbor.area, button: "neighbor-back")
             }
         }

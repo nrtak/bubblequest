@@ -7,7 +7,7 @@ enum SpecialBubble: String, Codable {
     }
     var explanation: String {
         switch self {
-        case .lantern: return "Lantern: match it to light up and clear its row."
+        case .lantern: return "Match a striped lantern to clear its row."
         case .riverPearl: return "River pearl: match it to get one shot back."
         case .blossomSpark: return "Blossom spark: match it to pop nearby bubbles."
         }

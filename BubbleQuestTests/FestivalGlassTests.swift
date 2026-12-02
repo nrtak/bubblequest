@@ -37,20 +37,20 @@ final class FestivalGlassTests: XCTestCase {
     func testNativeGlassDoesNotReplaceSharpTextOrExistingTouchTargets() throws {
         try withHost { scene, host, _ in
             XCTAssertTrue(host.isPresentingGlass)
-            XCTAssertEqual(host.surfaceCount, 3, "One play card plus separate account and settings controls")
+            XCTAssertEqual(host.surfaceCount, 5, "Play, visit, levels, player name and settings")
             XCTAssertEqual(host.artworkCount, 1)
             let panel = try XCTUnwrap(scene.childNode(withName: "//continue-panel") as? SKShapeNode)
             XCTAssertEqual(panel.fillColor.cgColor.alpha, 0)
             XCTAssertNotNil(scene.childNode(withName: "//welcome-player") as? SKLabelNode)
             XCTAssertNotNil(scene.childNode(withName: "//title-illustration") as? SKSpriteNode)
-            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 151, y: 230)).contains("players"))
-            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 315, y: 230)).contains("settings"))
+            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 151, y: 145)).contains("players"))
+            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 315, y: 145)).contains("settings"))
             XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 195, y: 410)).contains("start-continue"))
             XCTAssertTrue(host.subviews.last === host.spriteView)
             let hit = host.hitTest(CGPoint(x: 195, y: 434), with: nil)
             XCTAssertTrue(hit === host.spriteView || hit?.isDescendant(of: host.spriteView) == true)
             let native = host.subviews.flatMap(\.subviews).compactMap { $0 as? UIVisualEffectView }
-            XCTAssertEqual(native.count, 3)
+            XCTAssertEqual(native.count, 5)
             if #available(iOS 26.0, *) { XCTAssertTrue(native.allSatisfy { $0.effect is UIGlassEffect }) }
             else { XCTAssertTrue(native.allSatisfy { $0.effect is UIBlurEffect }) }
             scene.refreshGlassPresentation()

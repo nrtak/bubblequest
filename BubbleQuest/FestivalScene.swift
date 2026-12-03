@@ -1248,7 +1248,7 @@ final class FestivalScene: SKScene {
         for offset in 0..<LevelCatalog.levelsPerArea {
             let index = first + offset
             let available = index <= unlocked
-            let current = index == (saved?.level ?? unlocked)
+            let current = index == (saved?.challenge == true ? unlocked : (saved?.level ?? unlocked))
             let tile = SKShapeNode(rectOf: CGSize(width: 76, height: 82), cornerRadius: 16)
             tile.name = available ? "level-\(index)" : "locked"
             tile.userData = ["isControl": available] as NSMutableDictionary
@@ -1267,7 +1267,7 @@ final class FestivalScene: SKScene {
                     symbol.position = CGPoint(x: 25, y: 31)
                     tile.addChild(symbol)
                 }
-                let detail = saved?.level == index ? (saved?.challenge == true ? "Challenge" : "Resume") : stars > 0 ? "\u{2605} \(stars)/5" : "Play"
+                let detail = saved?.level == index && saved?.challenge != true ? "Resume" : stars > 0 ? "\u{2605} \(stars)/5" : "Play"
                 label(detail, size: 14, point: CGPoint(x: 0, y: -23), parent: tile)
                 if let caption = tile.children.last as? SKLabelNode { fitLabel(caption, width: 68) }
             } else {
@@ -4008,7 +4008,7 @@ private extension FestivalScene {
         else if let name = names.first(where: { $0.hasPrefix("level-") && $0 != "level-grid" }), let selected = Int(name.dropFirst(6)), LevelCatalog.levels.indices.contains(selected), selected <= progress.unlockedLevel {
             level = selected
             challengeMode = false
-            if let saved = progress.checkpoint, saved.level == level {
+            if let saved = progress.checkpoint, saved.level == level, saved.challenge != true {
                 resumeSavedPuzzle()
             } else { beginSelectedLevel() }
         }

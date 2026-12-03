@@ -184,7 +184,7 @@ final class FeedbackPresentationTests: XCTestCase {
     }
 
     @MainActor
-    func testSavedChallengeIsNamedConsistentlyOnTitleAndMap() throws {
+    func testSavedChallengeResumesFromHomeAndIsProtectedOnLevelGrid() throws {
         try withTargetPuzzle(targets: [Cell(row: 0, column: 3)], level: 0, cleared: 20, challenge: true) { scene, profiles in
             scene.showGameMenu()
             scene.handleMenu(["home"])
@@ -192,8 +192,14 @@ final class FeedbackPresentationTests: XCTestCase {
             XCTAssertTrue(play.children.contains { ($0 as? SKLabelNode)?.text == "Resume challenge 1" })
             scene.handleMenu(["title-levels"])
             let resume = try XCTUnwrap(scene.childNode(withName: "//level-0"))
-            XCTAssertTrue(resume.children.contains { ($0 as? SKLabelNode)?.text == "Challenge" })
+            XCTAssertFalse(resume.children.contains { ($0 as? SKLabelNode)?.text == "Resume" })
             scene.handleMenu(scene.interactionNames(at: resume.convert(.zero, to: scene)))
+            let warning = try XCTUnwrap(scene.childNode(withName: "//replace-warning") as? SKLabelNode)
+            XCTAssertTrue(warning.text?.contains("challenge 1") == true)
+            scene.handleMenu(["briefing-back"])
+            scene.handleMenu(["home"])
+            scene.handleMenu(["start-continue"])
+            XCTAssertNil(scene.childNode(withName: "//replace-warning"))
             XCTAssertTrue(profiles.makeProgress().checkpoint?.challenge == true)
         }
     }

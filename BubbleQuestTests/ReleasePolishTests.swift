@@ -87,7 +87,11 @@ final class ReleasePolishTests: XCTestCase {
             let account = try XCTUnwrap(scene.childNode(withName: "//title-visit"))
             let text = try XCTUnwrap(account.children.compactMap { $0 as? SKLabelNode }.first)
             XCTAssertEqual(text.verticalAlignmentMode, .center)
-            XCTAssertEqual(text.position.y, 0)
+            XCTAssertEqual(text.position.x, 0)
+                let subtitle = try XCTUnwrap(account.children.compactMap { $0 as? SKLabelNode }.last)
+                XCTAssertEqual(subtitle.text, "Quests & rewards")
+                XCTAssertEqual(subtitle.position.x, 0)
+                XCTAssertGreaterThan(text.frame.minY, subtitle.frame.maxY)
             XCTAssertLessThan(account.calculateAccumulatedFrame().maxY, play.calculateAccumulatedFrame().minY - 20)
             XCTAssertNil(scene.childNode(withName: "//start-menu-heading"))
         }

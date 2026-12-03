@@ -233,6 +233,8 @@ final class VisualPolishTests: XCTestCase {
     @MainActor
     func testWoodAndHousingShareCachedFinishesWithoutObscuringGlass() throws {
         try withScene { scene, _, _ in
+            scene.handleMenu(["start-continue"])
+            scene.handleMenu(["briefing-play"])
             let deck = try XCTUnwrap(scene.childNode(withName: "//light-wood-platform") as? SKShapeNode)
             let base = try XCTUnwrap(scene.childNode(withName: "//character-platform") as? SKShapeNode)
             XCTAssertNotNil(deck.fillTexture)

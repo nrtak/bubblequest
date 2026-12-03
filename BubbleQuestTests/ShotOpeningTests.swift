@@ -12,6 +12,23 @@ final class ShotOpeningTests: XCTestCase {
          Cell(row: 4, column: 4): 2, Cell(row: 4, column: 5): 0]
     }
 
+    func testFingerLiftDriftPreservesGuidedPathAtEachCeilingHeight() throws {
+        let board = BubbleBoard(bubbles: opening)
+        for offset in [0.0, 40, 80] {
+            for angle in [-0.501, 0.012, 0.501] {
+                var aim = AimGesture()
+                let point = BubblePoint(x: 195 + tan(angle) * 250, y: 426)
+                aim.begin(at: point)
+                let preview = BubbleGeometry.flight(angle: aim.angle, board: board, ceilingOffset: offset)
+                let released = try XCTUnwrap(aim.end(at: BubblePoint(x: point.x + 9, y: point.y - 5)))
+                let shot = BubbleGeometry.flight(angle: released, board: board, ceilingOffset: offset)
+                XCTAssertEqual(shot.points, preview.points)
+                XCTAssertEqual(shot.bounces, preview.bounces)
+                XCTAssertEqual(shot.landing, preview.landing)
+            }
+        }
+    }
+
     func testBankShotThreadsTheScreenshotOpeningAndMatchesTheUpperBlueGroup() throws {
         for reflected in [false, true] {
             func cell(_ cell: Cell) -> Cell {

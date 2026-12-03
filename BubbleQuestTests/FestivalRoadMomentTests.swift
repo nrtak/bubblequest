@@ -32,7 +32,7 @@ final class FestivalRoadMomentTests: XCTestCase {
     }
 
     @MainActor
-    func testFeaturedScenesKeepLevelButtonsAndControlsClearAndPauseOffscreen() throws {
+    func testEveryCompletedNeighborhoodHasAnOptionalVisit() throws {
         let suite = "RoadMoments-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
@@ -44,39 +44,14 @@ final class FestivalRoadMomentTests: XCTestCase {
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
         scene.handleMenu(["start-adventure"])
-        let route = try XCTUnwrap(scene.childNode(withName: "//map-route"))
-        var seen = Set<Int>(), activities = Set<String>()
-        var checked = 0
-        let stops = Array(stride(from: 0, to: LevelCatalog.levelCount, by: 3))
-        for level in stops + Array(stops.reversed()) {
-            scene.scrollMap(to: FestivalMapLayout.focusedOffset(local: level) + 37)
-            let markers = route.children.filter { !$0.isHidden && ($0.name == "locked" || $0.name?.hasPrefix("level-") == true) }
-            let features = route.children.filter { $0.name?.hasPrefix("project-site-") == true || $0.name == "journey-landmark" }
-            XCTAssertLessThanOrEqual(features.count, 6, "Only nearby scenes stay loaded")
-            for feature in features {
-                if let level = feature.userData?["momentLevel"] as? Int { seen.insert(level) }
-                for child in feature.children where child.name?.hasPrefix("journey-activity-") == true {
-                    activities.insert(child.name!)
-                }
-                if feature.name?.hasPrefix("project-site-") == true {
-                    XCTAssertNotNil(feature.childNode(withName: "project-construction-stage-4"))
-                }
-                if let milestone = feature.userData?["momentLevel"] as? Int,
-                   FestivalRoadMoment.all.first(where: { $0.level == milestone })?.landmark == .bridge,
-                   feature.name == "journey-landmark" {
-                    XCTAssertNotNil(feature.childNode(withName: "journey-bridge-water"))
-                }
-                if feature.isHidden { XCTAssertTrue(feature.isPaused); continue }
-                let frame = feature.calculateAccumulatedFrame()
-                XCTAssertTrue(FestivalMapLayout.viewport.contains(frame.offsetBy(dx: 0, dy: route.position.y)))
-                for marker in markers {
-                    XCTAssertFalse(frame.intersects(marker.calculateAccumulatedFrame()), "Keep the level number and life count clear")
-                }
-                checked += 1
-            }
+        for area in LevelCatalog.areas.indices {
+            scene.showLevelPage(area: area)
+            scene.handleMenu(["area-festival"])
+            XCTAssertNotNil(scene.childNode(withName: "//project-construction-stage-4"))
+            XCTAssertNil(scene.childNode(withName: "//map-route"))
+            XCTAssertNil(scene.childNode(withName: "//continue-stop"))
+            scene.handleMenu(["home"])
+            XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
         }
-        XCTAssertGreaterThan(checked, 100)
-        XCTAssertEqual(seen.count, 44)
-        XCTAssertEqual(activities, Set(["snacks", "drums", "kites", "greeting"].map { "journey-activity-" + $0 }))
     }
 }

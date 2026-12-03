@@ -27,6 +27,7 @@ final class OperatorArmTests: XCTestCase {
             XCTAssertEqual(progress.selected(.human).id, friend.id)
             let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
             scene.didMove(to: SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)))
+            scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
             let wheel = try XCTUnwrap(scene.childNode(withName: "//handwheel"))
             let buddy = try XCTUnwrap(scene.childNode(withName: "//companion-1") as? SKSpriteNode)
             XCTAssertNil(buddy.childNode(withName: "operator-arm"))
@@ -46,6 +47,7 @@ final class OperatorArmTests: XCTestCase {
     func testObjectiveInstructionsStayBelowTheHeadingAndAboveTheReturnButton() throws {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844))
         scene.didMove(to: SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)))
+        scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
         scene.showObjectives()
         let body = try XCTUnwrap(scene.childNode(withName: "//objective-instructions") as? SKLabelNode)
         let overlay = try XCTUnwrap(body.parent)
@@ -67,6 +69,7 @@ final class OperatorArmTests: XCTestCase {
     func testQuietModeStopsHumanActionsAndNormalModeRestartsIdleExpression() throws {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844))
         scene.didMove(to: SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)))
+        scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
         let human = try XCTUnwrap(scene.childNode(withName: "//companion-1") as? SKSpriteNode)
         human.run(.repeatForever(.wait(forDuration: 1)), withKey: "operating")
         human.run(.repeatForever(.wait(forDuration: 1)), withKey: "expression")
@@ -84,6 +87,7 @@ final class OperatorArmTests: XCTestCase {
     func testPuzzleMenuPausesWithoutRestartingAndBubbleIsSwapTarget() throws {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844))
         scene.didMove(to: SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)))
+        scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
         scene.closeMenu()
         let wheel = try XCTUnwrap(scene.childNode(withName: "//handwheel"))
         let game = try XCTUnwrap(wheel.parent)

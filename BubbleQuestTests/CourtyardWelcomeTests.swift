@@ -16,19 +16,13 @@ final class CourtyardWelcomeTests: XCTestCase {
             let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
             let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
             view.presentScene(scene); defer { view.presentScene(nil) }
-            if area == 1 {
-                scene.handleMenu(["title-visit"])
-                XCTAssertNotNil(scene.childNode(withName: "//courtyard-home"))
-                scene.handleMenu(["courtyard-levels"])
-            } else {
-                scene.handleMenu(["title-levels"])
-            }
+            scene.handleMenu(["title-levels"])
             XCTAssertNil(scene.childNode(withName: "//courtyard-welcome-explore"))
-            XCTAssertNotNil(scene.childNode(withName: "//map-route"))
-            XCTAssertNotNil(scene.childNode(withName: "//journey-scenery"))
+            XCTAssertNotNil(scene.childNode(withName: "//level-grid"))
+            XCTAssertNil(scene.childNode(withName: "//journey-scenery"))
             XCTAssertNil(progress.checkpoint)
-            scene.scrollMap(to: FestivalMapLayout.focusedOffset(local: area * 20 - 1))
-            scene.scrollMap(to: FestivalMapLayout.focusedOffset(local: area * 20))
+            scene.handleMenu(["area-prev"])
+            scene.handleMenu(["area-next"])
             XCTAssertTrue(FestivalQuest.all.allSatisfy { !progress.adventure.accepted($0) })
             scene.handleMenu(["level-\(area * 20)"]); scene.handleMenu(["briefing-play"])
             XCTAssertNil(scene.childNode(withName: "//courtyard-welcome-explore"))

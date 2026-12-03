@@ -48,10 +48,10 @@ final class SummerSceneryTests: XCTestCase {
         scene.didMove(to: SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)))
         scene.handleMenu(["start-adventure"])
         for area in LevelCatalog.areas.indices {
-            scene.scrollMap(to: FestivalMapLayout.focusedOffset(local: area * 20))
-            XCTAssertNotNil(scene.childNode(withName: "//journey-scenery"))
-            XCTAssertNotNil(scene.childNode(withName: "//journey-visitor"))
-            XCTAssertNil(scene.childNode(withName: "//courtyard-resident"))
+            scene.showLevelPage(area: area)
+            scene.handleMenu(["area-festival"])
+            XCTAssertNotNil(scene.childNode(withName: "//neighbors"))
+            XCTAssertNotNil(scene.childNode(withName: "//friends"))
         }
         scene.handleMenu(["friends"])
         var visible = Set<String>()

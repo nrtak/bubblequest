@@ -122,7 +122,7 @@ final class ChallengeVarietyTests: XCTestCase {
     }
 
     @MainActor
-    func testMapFocusesNextLevelAndClipsScrollingControls() throws {
+    func testGridDistinguishesSavedAndLockedLevels() throws {
         let suite = "ChallengeMap-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
@@ -137,19 +137,13 @@ final class ChallengeVarietyTests: XCTestCase {
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
         scene.handleMenu(["start-adventure"])
-        let route = try XCTUnwrap(scene.childNode(withName: "//map-route"))
-        let next = try XCTUnwrap(scene.childNode(withName: "//level-17"))
-        let nextPoint = next.convert(CGPoint.zero, to: scene)
-        XCTAssertTrue(FestivalMapLayout.viewport.contains(nextPoint))
-        XCTAssertNotNil(next.childNode(withName: "map-tries"))
-        XCTAssertNotNil(scene.childNode(withName: "//map-resume"))
-        let visible = route.children.filter { $0.name?.hasPrefix("level-") == true && FestivalMapLayout.viewport.contains($0.convert(CGPoint.zero, to: scene)) }
-        XCTAssertLessThanOrEqual(visible.count, 7)
-        scene.scrollMap(to: -10000)
-        XCTAssertEqual(route.position.y, FestivalMapLayout.scrollOffset(-10000))
-        let hidden = try XCTUnwrap(scene.childNode(withName: "//level-0"))
-        XCTAssertFalse(scene.interactionNames(at: hidden.convert(CGPoint.zero, to: scene)).contains("level-0"))
-        scene.scrollMap(to: 10000)
-        XCTAssertEqual(route.position.y, FestivalMapLayout.scrollOffset(10000))
+        let grid = try XCTUnwrap(scene.childNode(withName: "//level-grid"))
+        let saved = try XCTUnwrap(grid.childNode(withName: "level-4"))
+        XCTAssertTrue(saved.children.contains { ($0 as? SKLabelNode)?.text == "Resume" })
+        XCTAssertNotNil(grid.childNode(withName: "level-17"))
+        XCTAssertNil(grid.childNode(withName: "level-18"))
+        scene.handleMenu(["level-18"])
+        XCTAssertNil(scene.childNode(withName: "//level-briefing-card"))
+        XCTAssertEqual(progress.checkpoint?.level, 4)
     }
 }

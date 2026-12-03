@@ -27,7 +27,8 @@ final class JourneyMapTests: XCTestCase {
         }
     }
 
-    func testBriefingKeepsTheWalkingMapMusicUntilPlayBegins() {
+    func testBriefingKeepsFestivalMusicUntilPlayBegins() {
+        XCTAssertEqual(FestivalAudio.track(menu: "festival-hub", area: 1, challenge: false), "music-map")
         XCTAssertEqual(FestivalAudio.track(menu: "level-briefing", area: 0, challenge: false), "music-map")
         XCTAssertEqual(FestivalAudio.track(menu: "level-briefing", area: 10, challenge: true), "music-map")
     }
@@ -75,7 +76,7 @@ final class JourneyMapTests: XCTestCase {
     }
 
     @MainActor
-    func testMapControlsStayClearOfVisibleMarkersVisitorsAndProjectSitesWhileScrolling() throws {
+    func testLevelPagesHaveDistinctTapTargets() throws {
         let suite = "JourneyClearance-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
@@ -87,36 +88,21 @@ final class JourneyMapTests: XCTestCase {
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
         scene.handleMenu(["start-adventure"])
-        func frame(_ node: SKNode) -> CGRect {
-            guard let parent = node.parent else { return .zero }
-            let box = node.calculateAccumulatedFrame()
-            let a = parent.convert(CGPoint(x: box.minX, y: box.minY), to: scene)
-            let b = parent.convert(CGPoint(x: box.maxX, y: box.maxY), to: scene)
-            return CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y)
-        }
-        var checked = 0
-        for level in stride(from: 0, to: LevelCatalog.levelCount, by: 3) {
-            scene.scrollMap(to: FestivalMapLayout.focusedOffset(local: level) + 37)
-            let reserved = ["map-current-level", "map-side-quests"].compactMap { scene.childNode(withName: "//" + $0) }.map(frame)
-            scene.enumerateChildNodes(withName: "//*") { node, _ in
-                guard !node.isHidden, let name = node.name,
-                      name == "journey-visitor" || name == "journey-landmark" || name == "locked" || name.hasPrefix("level-") || name.hasPrefix("project-site-") else { return }
-                // Menu controls use separate names; level-* here identifies route markers.
-                guard name == "journey-visitor" || node.parent?.name == "map-route" else { return }
-                checked += 1
-                for control in reserved {
-                    XCTAssertFalse(frame(node).intersects(control), "Keep \(name) clear at viewed level \(level + 1).")
-                }
+        for area in LevelCatalog.areas.indices {
+            scene.showLevelPage(area: area)
+            let grid = try XCTUnwrap(scene.childNode(withName: "//level-grid"))
+            XCTAssertNil(scene.childNode(withName: "//map-route"))
+            let tiles = grid.children.filter { $0.name?.hasPrefix("level-") == true }
+            XCTAssertEqual(tiles.count, 20)
+            for tile in tiles {
+                XCTAssertTrue(scene.interactionNames(at: tile.convert(.zero, to: scene)).contains(tile.name!))
+                for other in tiles where other !== tile { XCTAssertFalse(tile.frame.intersects(other.frame)) }
             }
         }
-        XCTAssertGreaterThan(checked, 100)
-        scene.scrollMap(to: FestivalMapLayout.focusedOffset(local: 0))
-        let untouched = try XCTUnwrap(scene.childNode(withName: "//level-0"))
-        XCTAssertNil(untouched.childNode(withName: "map-complete-mark"), "An unlocked but uncleared level is not completed.")
     }
 
     @MainActor
-    func testSideQuestsStayFixedWhileSceneryScrollsAndNeverAcceptThemselves() throws {
+    func testBrowsingSideQuestsReturnsHomeWithoutStartingPlay() throws {
         let suite = "JourneyInteraction-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
@@ -127,17 +113,26 @@ final class JourneyMapTests: XCTestCase {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
-        scene.handleMenu(["start-adventure"])
-        let quest = try XCTUnwrap(scene.childNode(withName: "//quest-parcels"))
-        let point = quest.convert(CGPoint.zero, to: scene)
-        let route = try XCTUnwrap(scene.childNode(withName: "//map-route"))
-        scene.scrollMap(to: route.position.y - 30)
-        XCTAssertEqual(quest.convert(CGPoint.zero, to: scene), point)
-        XCTAssertTrue(scene.interactionNames(at: point).contains("quest-parcels"))
+        func tap(_ name: String) throws {
+            let button = try XCTUnwrap(scene.childNode(withName: "//" + name))
+            scene.handleMenu(scene.interactionNames(at: button.convert(.zero, to: scene)))
+        }
+        try tap("title-visit")
+        XCTAssertNil(scene.childNode(withName: "//map-extras"))
+        try tap("home")
+        try tap("title-levels")
+        try tap("level-6")
+        try tap("briefing-back")
+        XCTAssertNotNil(scene.childNode(withName: "//level-grid"))
+        XCTAssertNil(scene.childNode(withName: "//quest-parcels"))
+        scene.handleMenu(["area-festival"])
+        scene.handleMenu(["festival-quests"])
         scene.handleMenu(["quest-parcels"])
         scene.handleMenu(["quest-dialogue-back"])
+        scene.handleMenu(["quest-back"])
+        scene.handleMenu(["home"])
+        XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
         XCTAssertFalse(progress.adventure.accepted(FestivalQuest.all[0]))
-        XCTAssertNotNil(scene.childNode(withName: "//quest-parcels"))
         XCTAssertNil(progress.checkpoint)
     }
 }

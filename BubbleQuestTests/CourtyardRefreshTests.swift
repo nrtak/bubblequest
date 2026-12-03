@@ -53,7 +53,7 @@ final class CourtyardRefreshTests: XCTestCase {
     }
 
     @MainActor
-    func testStartMenuOpensOneContinuousJourneyAndPreservesAnAttempt() throws {
+    func testStartMenuOpensLevelGridAndPreservesAnAttempt() throws {
         let suite = "JourneyMenus-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
@@ -64,7 +64,7 @@ final class CourtyardRefreshTests: XCTestCase {
         scene.didMove(to: SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)))
         XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
         scene.handleMenu(["title-levels"])
-        XCTAssertNotNil(scene.childNode(withName: "//map-route"))
+        XCTAssertNotNil(scene.childNode(withName: "//level-grid"))
         XCTAssertNil(scene.childNode(withName: "//area-next"))
         XCTAssertNil(scene.childNode(withName: "//courtyard-resident"))
         scene.handleMenu(["level-0"]); scene.handleMenu(["briefing-play"])
@@ -76,7 +76,7 @@ final class CourtyardRefreshTests: XCTestCase {
         XCTAssertEqual(after.shots, before.shots)
     }
     @MainActor
-    func testJourneyKeepsFixedControlsClearOfTheScrollableLevels() throws {
+    func testGridKeepsFooterClearOfLevels() throws {
         let suite = "JourneySpacing-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
@@ -87,32 +87,16 @@ final class CourtyardRefreshTests: XCTestCase {
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 320, height: 568))
         view.presentScene(scene); defer { view.presentScene(nil) }
         scene.handleMenu(["title-visit"])
-        XCTAssertNotNil(scene.childNode(withName: "//courtyard-levels"))
-        scene.handleMenu(["courtyard-levels"])
-        let header = try XCTUnwrap(scene.childNode(withName: "//map-journey-header"))
-        XCTAssertGreaterThan(header.frame.minY, FestivalMapLayout.viewport.maxY + 8)
-        for name in ["courtyard-return", "map-extras", "continue-stop"] {
+        XCTAssertNil(scene.childNode(withName: "//continue-stop"))
+        scene.handleMenu(["home"])
+        scene.handleMenu(["title-levels"])
+        let grid = try XCTUnwrap(scene.childNode(withName: "//level-grid"))
+        for name in ["home", "area-festival"] {
             let button = try XCTUnwrap(scene.childNode(withName: "//" + name))
-            XCTAssertLessThan(button.frame.maxY, FestivalMapLayout.viewport.minY - 12)
-            XCTAssertTrue(scene.interactionNames(at: button.position).contains(name))
+            XCTAssertLessThan(button.frame.maxY, grid.frame.minY)
         }
-        let route = try XCTUnwrap(scene.childNode(withName: "//map-route"))
-        let scenery = try XCTUnwrap(route.childNode(withName: "journey-scenery"))
-        XCTAssertLessThanOrEqual(scenery.children.count, 5)
-        let marker = try XCTUnwrap(route.childNode(withName: "level-20"))
-        let before = marker.convert(CGPoint.zero, to: scene)
-        let tile = try XCTUnwrap(scenery.children.first)
-        let tileBefore = tile.convert(CGPoint.zero, to: scene)
-        scene.scrollMap(to: route.position.y - 20)
-        XCTAssertEqual(marker.convert(CGPoint.zero, to: scene).y - before.y, -20, accuracy: 0.01)
-        XCTAssertEqual(tile.convert(CGPoint.zero, to: scene).y - tileBefore.y, -20, accuracy: 0.01)
-        XCTAssertEqual(header.position.y, 754)
-        scene.scrollMap(to: FestivalMapLayout.focusedOffset(local: 219))
-        XCTAssertLessThanOrEqual(scenery.children.count, 5)
-        scene.handleMenu(["map-extras"])
-        for name in ["friends", "album-open", "open-wheel", "map-objective"] {
-            XCTAssertNotNil(scene.childNode(withName: "//" + name))
-        }
+        scene.handleMenu(["home"])
+        XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
     }
 
 }

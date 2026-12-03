@@ -86,7 +86,7 @@ final class ActivityReviewTests: XCTestCase {
             XCTAssertEqual(restored.activities.decoration(at: 0), .bunting)
             XCTAssertEqual(restored.adventure.style(quest), 2)
             scene.handleMenu(["activity-back"])
-            XCTAssertNotNil(scene.childNode(withName: "//map-route"))
+            XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
         }
     }
 
@@ -131,7 +131,7 @@ final class ActivityReviewTests: XCTestCase {
 
     @MainActor
     private func openDaily(_ scene: FestivalScene) {
-        scene.handleMenu(["start-adventure"]); scene.handleMenu(["map-extras"])
+        scene.handleMenu(["start-adventure"]); scene.handleMenu(["area-festival"])
         scene.handleMenu(["daily-open"]); scene.handleMenu(["daily-play"])
         scene.handleMenu(["briefing-play"])
     }

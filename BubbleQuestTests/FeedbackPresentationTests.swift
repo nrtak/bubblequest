@@ -25,6 +25,42 @@ final class FeedbackPresentationTests: XCTestCase {
     }
 
     @MainActor
+    func testBrowsingAndDecliningReplacementPreservesPuzzle() throws {
+        try withTargetPuzzle(targets: [Cell(row: 0, column: 7)]) { scene, profiles in
+            scene.showGameMenu()
+            let original = try XCTUnwrap(profiles.makeProgress().checkpoint)
+            scene.handleMenu(["home"])
+            scene.handleMenu(["title-visit"])
+            scene.handleMenu(["home"])
+            scene.handleMenu(["title-levels"])
+            scene.handleMenu(["level-1"])
+            let warning = try XCTUnwrap(scene.childNode(withName: "//replace-warning") as? SKLabelNode)
+            XCTAssertTrue(warning.text?.contains("level 18") == true)
+            let play = try XCTUnwrap(scene.childNode(withName: "//briefing-play"))
+            XCTAssertTrue(play.children.contains { ($0 as? SKLabelNode)?.text == "Replace & play" })
+            XCTAssertGreaterThan(warning.frame.minY, play.frame.maxY)
+            scene.handleMenu(["briefing-back"])
+            let kept = try XCTUnwrap(profiles.makeProgress().checkpoint)
+            XCTAssertEqual(kept.board?.bubbles, original.board?.bubbles)
+            XCTAssertEqual(kept.shots, original.shots)
+            XCTAssertEqual(kept.level, original.level)
+            scene.handleMenu(["level-1"])
+            scene.handleMenu(["briefing-play"])
+            XCTAssertEqual(profiles.makeProgress().checkpoint?.level, 1)
+        }
+    }
+
+    func testCountdownOnlyAppearsNearAMilestone() throws {
+        let ren = try XCTUnwrap(FestivalProject.forArea(1))
+        func hint(_ wins: Int) -> String? {
+            FestivalProjectStatus(project: ren, cleared: wins, medals: 0, rewardCollected: false).nearbyMilestone
+        }
+        XCTAssertNil(hint(12))
+        XCTAssertEqual(hint(13), "2 more levels to light Ren's lanterns")
+        XCTAssertNil(hint(20))
+    }
+
+    @MainActor
     func testShotMessagesUseClearHUDSpaceAndDoNotStackOrSurviveOpeningTheMenu() throws {
         try withTargetPuzzle(targets: [Cell(row: 0, column: 7)]) { scene, _ in
             scene.characterReaction("Let's find a fresh angle!", quiet: true)
@@ -98,7 +134,7 @@ final class FeedbackPresentationTests: XCTestCase {
             XCTAssertNil(scene.childNode(withName: "//result-earned"))
             XCTAssertNil(scene.childNode(withName: "//quest-objective"))
             let next = try XCTUnwrap(scene.childNode(withName: "//result-next"))
-            XCTAssertTrue(next.children.contains { ($0 as? SKLabelNode)?.text == "Play level 19" })
+            XCTAssertTrue(next.children.contains { ($0 as? SKLabelNode)?.text == "Next level" })
             for index in 0..<5 { XCTAssertNotNil(scene.childNode(withName: "//result-star-\(index)")) }
             let rating = try XCTUnwrap(scene.childNode(withName: "//result-star-rating") as? SKLabelNode)
             XCTAssertEqual(rating.text, "5 out of 5 stars")
@@ -148,15 +184,22 @@ final class FeedbackPresentationTests: XCTestCase {
     }
 
     @MainActor
-    func testSavedChallengeIsNamedConsistentlyOnTitleAndMap() throws {
+    func testSavedChallengeResumesFromHomeAndIsProtectedOnLevelGrid() throws {
         try withTargetPuzzle(targets: [Cell(row: 0, column: 3)], level: 0, cleared: 20, challenge: true) { scene, profiles in
             scene.showGameMenu()
             scene.handleMenu(["home"])
             let play = try XCTUnwrap(scene.childNode(withName: "//start-continue"))
             XCTAssertTrue(play.children.contains { ($0 as? SKLabelNode)?.text == "Resume challenge 1" })
             scene.handleMenu(["title-levels"])
-            let resume = try XCTUnwrap(scene.childNode(withName: "//map-resume"))
-            XCTAssertTrue(resume.children.contains { ($0 as? SKLabelNode)?.text == "Resume challenge 1" })
+            let resume = try XCTUnwrap(scene.childNode(withName: "//level-0"))
+            XCTAssertFalse(resume.children.contains { ($0 as? SKLabelNode)?.text == "Resume" })
+            scene.handleMenu(scene.interactionNames(at: resume.convert(.zero, to: scene)))
+            let warning = try XCTUnwrap(scene.childNode(withName: "//replace-warning") as? SKLabelNode)
+            XCTAssertTrue(warning.text?.contains("challenge 1") == true)
+            scene.handleMenu(["briefing-back"])
+            scene.handleMenu(["home"])
+            scene.handleMenu(["start-continue"])
+            XCTAssertNil(scene.childNode(withName: "//replace-warning"))
             XCTAssertTrue(profiles.makeProgress().checkpoint?.challenge == true)
         }
     }
@@ -171,7 +214,7 @@ final class FeedbackPresentationTests: XCTestCase {
             scene.continueAfterResult(); scene.handleMenu(["briefing-play"])
             XCTAssertNotNil(scene.childNode(withName: "//buddy-later"))
             scene.handleMenu(["buddy-later"]); scene.handleMenu(["briefing-play"])
-            XCTAssertNotNil(scene.childNode(withName: "//map-route"))
+            XCTAssertNotNil(scene.childNode(withName: "//level-grid"))
             XCTAssertNotEqual(profiles.makeProgress().pendingBuddy?.id, buddy.id)
         }
     }
@@ -219,7 +262,7 @@ final class FeedbackPresentationTests: XCTestCase {
             XCTAssertEqual(profiles.makeProgress().lives(for: 17).available, 5)
             scene.handleMenu(["briefing-play"])
             XCTAssertNil(scene.childNode(withName: "//level-briefing-card"))
-            XCTAssertNil(scene.childNode(withName: "//quest-objective"))
+            XCTAssertNotNil(scene.childNode(withName: "//quest-objective"))
             XCTAssertNil(scene.childNode(withName: "//flying-bubble"))
             XCTAssertEqual(profiles.makeProgress().checkpoint?.shotsFired, 0)
             scene.launchShot(angle: 0); scene.setActive(false)
@@ -235,9 +278,9 @@ final class FeedbackPresentationTests: XCTestCase {
             scene.handleMenu(["home"]); scene.handleMenu(["start-continue"])
             XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
             scene.handleMenu(["briefing-back"])
-            XCTAssertNotNil(scene.childNode(withName: "//visit-portrait-hana"))
-            scene.handleMenu(["courtyard-levels"])
-            XCTAssertNotNil(scene.childNode(withName: "//map-route"))
+            XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
+            scene.handleMenu(["title-levels"])
+            XCTAssertNotNil(scene.childNode(withName: "//level-grid"))
             XCTAssertEqual(profiles.makeProgress().checkpoint?.shots, before.shots)
             scene.handleMenu(["level-17"])
             XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
@@ -284,7 +327,7 @@ final class FeedbackPresentationTests: XCTestCase {
             XCTAssertFalse(progress.hasLearnedObstacle("precision"), "Reading alone does not acknowledge a lesson")
             scene.handleMenu(["briefing-back"])
             XCTAssertFalse(progress.hasLearnedObstacle("precision"), "Backing out leaves the lesson unacknowledged")
-            scene.handleMenu(["courtyard-levels"])
+            scene.handleMenu(["title-levels"])
             scene.handleMenu(["level-15"])
             XCTAssertFalse(progress.hasLearnedObstacle("precision"))
             scene.handleMenu(["briefing-play"])
@@ -299,16 +342,22 @@ final class FeedbackPresentationTests: XCTestCase {
     @MainActor
     func testShotsAreIntegratedIntoFixedCannonHousing() throws {
         try withTargetPuzzle(targets: [Cell(row: 0, column: 7)]) { scene, _ in
-            XCTAssertNil(scene.childNode(withName: "//quest-objective"))
+            let objective = try XCTUnwrap(scene.childNode(withName: "//quest-objective"))
+            XCTAssertTrue(scene.interactionNames(at: objective.convert(.zero, to: scene)).contains("quest-objective"))
+            XCTAssertEqual((objective.childNode(withName: "goal-count") as? SKLabelNode)?.text, "0/1")
+            scene.showObjectives()
+            XCTAssertTrue(objective.parent?.isPaused == true)
+            scene.handleMenu(["objective-close"])
+            XCTAssertTrue(objective.parent?.isPaused == false)
             let counter = try XCTUnwrap(scene.childNode(withName: "//shots-counter"))
             XCTAssertEqual(counter.position, CGPoint(x: 195, y: 126))
             XCTAssertEqual(counter.zRotation, 0)
             XCTAssertEqual(counter.position.x, CGFloat(BubbleGeometry.origin.x))
             XCTAssertNotNil(scene.childNode(withName: "//cannon-housing-neck"))
             let settings = try XCTUnwrap(scene.childNode(withName: "//game-menu") as? SKShapeNode)
-            XCTAssertEqual(settings.position, CGPoint(x: 34, y: 750))
+            XCTAssertEqual(settings.position, GameplayHUDLayout.settingsCenter)
             XCTAssertGreaterThanOrEqual(try XCTUnwrap(settings.path).boundingBox.width, 48)
-            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 34, y: 750)).contains("game-menu"))
+            XCTAssertTrue(scene.interactionNames(at: GameplayHUDLayout.settingsCenter).contains("game-menu"))
             XCTAssertLessThan(counter.position.y + 18, CGFloat(BubbleGeometry.lossLine), "Utilities stay below the board")
             XCTAssertEqual((counter.childNode(withName: "shots-caption") as? SKLabelNode)?.text, "SHOTS LEFT")
             XCTAssertGreaterThan(counter.position.y - 19, 105, "Housing clears the booster artwork")

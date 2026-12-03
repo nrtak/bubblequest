@@ -18,8 +18,7 @@ final class VisualPolishTests: XCTestCase {
                     scene.showGameMenu()
                     scene.handleMenu(["game-map"])
                 }
-                if scene.childNode(withName: "//courtyard-levels") != nil { scene.handleMenu(["courtyard-levels"]) }
-                scene.scrollMap(to: FestivalMapLayout.focusedOffset(local: level.index))
+                scene.showLevelPage(area: level.index / LevelCatalog.levelsPerArea)
                 XCTAssertNotNil(scene.childNode(withName: "//level-\(level.index)"))
                 scene.handleMenu(["level-\(level.index)"])
                 XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
@@ -136,6 +135,9 @@ final class VisualPolishTests: XCTestCase {
             scene.handleMenu(["control-settings"])
             scene.handleMenu(["setting-leftHandedEnabled"])
             scene.closeMenu()
+            let pause = try XCTUnwrap(scene.childNode(withName: "//game-menu"))
+            XCTAssertGreaterThan(pause.position.x, 260)
+            XCTAssertTrue(scene.interactionNames(at: pause.position).contains("game-menu"))
             XCTAssertLessThan(rainbow.position.x, 150)
             XCTAssertLessThan(bomb.position.x, 150)
             XCTAssertEqual(abs(rainbow.position.x - bomb.position.x), 67)
@@ -146,6 +148,7 @@ final class VisualPolishTests: XCTestCase {
             scene.handleMenu(["setting-leftHandedEnabled"])
             scene.closeMenu()
             XCTAssertEqual([rainbow.position, bomb.position], start)
+            XCTAssertEqual(pause.position, GameplayHUDLayout.settingsCenter)
         }
     }
 
@@ -208,12 +211,12 @@ final class VisualPolishTests: XCTestCase {
                 XCTAssertNil(scene.childNode(withName: "//start-menu-heading"))
                 let continuePanel = try XCTUnwrap(scene.childNode(withName: "//continue-panel"))
                 XCTAssertGreaterThan(sceneFrame(mark, in: scene).minY, sceneFrame(continuePanel, in: scene).maxY + 20)
-                let playerName = try XCTUnwrap(scene.childNode(withName: "//players"))
+                let playerName = try XCTUnwrap(scene.childNode(withName: "//title-levels"))
                 let settings = try XCTUnwrap(scene.childNode(withName: "//settings"))
                 XCTAssertLessThan(sceneFrame(playerName, in: scene).maxY, sceneFrame(continuePanel, in: scene).minY - 20)
                 XCTAssertLessThan(sceneFrame(settings, in: scene).maxY, sceneFrame(continuePanel, in: scene).minY - 20)
                 XCTAssertLessThan(sceneFrame(playerName, in: scene).maxX, sceneFrame(settings, in: scene).minX - 12)
-                XCTAssertTrue(playerName.children.contains { ($0 as? SKLabelNode)?.text == "Player name" })
+                XCTAssertTrue(playerName.children.contains { ($0 as? SKLabelNode)?.text == "Levels" })
                 let top = scene.convertPoint(toView: CGPoint(x: 195, y: sceneFrame(mark, in: scene).maxY)).y
                 XCTAssertGreaterThanOrEqual(top + 0.01, topInset + 6, "Allow subpixel conversion rounding")
                 scene.closeMenu()
@@ -230,6 +233,8 @@ final class VisualPolishTests: XCTestCase {
     @MainActor
     func testWoodAndHousingShareCachedFinishesWithoutObscuringGlass() throws {
         try withScene { scene, _, _ in
+            scene.handleMenu(["start-continue"])
+            scene.handleMenu(["briefing-play"])
             let deck = try XCTUnwrap(scene.childNode(withName: "//light-wood-platform") as? SKShapeNode)
             let base = try XCTUnwrap(scene.childNode(withName: "//character-platform") as? SKShapeNode)
             XCTAssertNotNil(deck.fillTexture)
@@ -284,6 +289,7 @@ final class VisualPolishTests: XCTestCase {
     func testGroupedSettingsKeepPreferencesAndReturnToPausedPuzzle() throws {
         try withScene { scene, _, profiles in
             scene.closeMenu(); scene.showGameMenu(); scene.handleMenu(["settings"])
+            XCTAssertNil(scene.childNode(withName: "//players"))
             let categories = ["sound-levels", "control-settings", "tutorial", "play-results"]
             for name in categories { XCTAssertNotNil(scene.childNode(withName: "//" + name)) }
             XCTAssertNil(scene.childNode(withName: "//setting-musicEnabled"))

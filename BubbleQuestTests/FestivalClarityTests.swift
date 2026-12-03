@@ -25,8 +25,7 @@ final class FestivalClarityTests: XCTestCase {
             XCTAssertEqual(progress.unlockQuestProgress(mei), "Hana's delivery 0/3")
             scene.handleMenu(["start-adventure"])
             XCTAssertNil(scene.childNode(withName: "//courtyard-welcome-explore"))
-            scene.handleMenu(["courtyard-levels"])
-            scene.handleMenu(["map-extras"])
+            scene.handleMenu(["area-festival"])
             scene.handleMenu(["friends"])
             scene.handleMenu(["friend-mei"])
             XCTAssertNotNil(scene.childNode(withName: "//companion-preview-portrait"))
@@ -39,15 +38,13 @@ final class FestivalClarityTests: XCTestCase {
     }
 
     @MainActor
-    func testCurrentLevelControlRecentersWithoutStartingPuzzle() throws {
+    func testLockedPageCannotBeOpenedWithoutStartingPuzzle() throws {
         try withScene { scene, progress in
             progress.tutorialSeen = true
             scene.handleMenu(["start-adventure"])
-            XCTAssertNil(scene.childNode(withName: "//map-current-level"))
-            scene.scrollMap(to: -10000)
-            XCTAssertNotNil(scene.childNode(withName: "//map-current-level"))
-            scene.handleMenu(["map-current-level"])
-            XCTAssertNil(scene.childNode(withName: "//map-current-level"))
+            XCTAssertNil(scene.childNode(withName: "//area-next"))
+            scene.handleMenu(["area-next"])
+            XCTAssertNil(scene.childNode(withName: "//level-20"))
             XCTAssertFalse(try XCTUnwrap(scene.childNode(withName: "//level-0")).isHidden)
             XCTAssertNil(progress.checkpoint)
         }
@@ -85,7 +82,7 @@ final class FestivalClarityTests: XCTestCase {
             XCTAssertNotNil(scene.childNode(withName: "//tutorial-next"))
             XCTAssertNotNil(scene.childNode(withName: "//game-menu"))
             XCTAssertNotNil(scene.childNode(withName: "//shots-counter"))
-            XCTAssertNil(scene.childNode(withName: "//quest-objective"))
+            XCTAssertNotNil(scene.childNode(withName: "//quest-objective"))
             XCTAssertFalse(progress.tutorialSeen)
         }
     }

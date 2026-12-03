@@ -5,7 +5,7 @@ import UIKit
 
 final class FestivalGlassTests: XCTestCase {
     func testGlassIsLimitedToNavigationAndHonorsAccessibilityAndPreference() {
-        for menu in ["title", "map", "settings", "control-settings", "sound-levels"] {
+        for menu in ["title", "levels", "settings", "control-settings", "sound-levels"] {
             XCTAssertTrue(FestivalGlassPolicy.enabled(menu: menu, preference: true, reduceTransparency: false, highContrast: false))
             XCTAssertFalse(FestivalGlassPolicy.enabled(menu: menu, preference: false, reduceTransparency: false, highContrast: false))
             XCTAssertFalse(FestivalGlassPolicy.enabled(menu: menu, preference: true, reduceTransparency: true, highContrast: false))
@@ -37,20 +37,20 @@ final class FestivalGlassTests: XCTestCase {
     func testNativeGlassDoesNotReplaceSharpTextOrExistingTouchTargets() throws {
         try withHost { scene, host, _ in
             XCTAssertTrue(host.isPresentingGlass)
-            XCTAssertEqual(host.surfaceCount, 5, "Play, visit, levels, player name and settings")
+            XCTAssertEqual(host.surfaceCount, 4, "Play, Festival, Levels and Settings")
             XCTAssertEqual(host.artworkCount, 1)
             let panel = try XCTUnwrap(scene.childNode(withName: "//continue-panel") as? SKShapeNode)
             XCTAssertEqual(panel.fillColor.cgColor.alpha, 0)
             XCTAssertNotNil(scene.childNode(withName: "//welcome-player") as? SKLabelNode)
             XCTAssertNotNil(scene.childNode(withName: "//title-illustration") as? SKSpriteNode)
-            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 151, y: 145)).contains("players"))
-            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 315, y: 145)).contains("settings"))
+            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 89, y: 230)).contains("title-levels"))
+            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 338, y: 230)).contains("settings"))
             XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 195, y: 410)).contains("start-continue"))
             XCTAssertTrue(host.subviews.last === host.spriteView)
             let hit = host.hitTest(CGPoint(x: 195, y: 434), with: nil)
             XCTAssertTrue(hit === host.spriteView || hit?.isDescendant(of: host.spriteView) == true)
             let native = host.subviews.flatMap(\.subviews).compactMap { $0 as? UIVisualEffectView }
-            XCTAssertEqual(native.count, 5)
+            XCTAssertEqual(native.count, 4)
             if #available(iOS 26.0, *) { XCTAssertTrue(native.allSatisfy { $0.effect is UIGlassEffect }) }
             else { XCTAssertTrue(native.allSatisfy { $0.effect is UIBlurEffect }) }
             scene.refreshGlassPresentation()
@@ -103,22 +103,13 @@ final class FestivalGlassTests: XCTestCase {
     }
 
     @MainActor
-    func testNativeMapArtworkMovesWithTheStreetAndStaysBounded() throws {
+    func testLevelPageHasOneNativeBackdrop() throws {
         try withHost { scene, host, _ in
             scene.handleMenu(["start-adventure"]); scene.refreshGlassPresentation()
-            let route = try XCTUnwrap(scene.childNode(withName: "//map-route"))
-            let image = try XCTUnwrap(host.subviews.first?.subviews.compactMap { $0 as? UIImageView }.first)
-            let before = image.frame.minY
-            let stop = try XCTUnwrap(scene.childNode(withName: "//level-0"))
-            let markerBefore = scene.convertPoint(toView: stop.convert(CGPoint.zero, to: scene)).y
-            scene.scrollMap(to: route.position.y - 20); scene.refreshGlassPresentation()
-            let markerAfter = scene.convertPoint(toView: stop.convert(CGPoint.zero, to: scene)).y
-            XCTAssertEqual(image.frame.minY - before, markerAfter - markerBefore, accuracy: 0.01)
-            for level in stride(from: 0, through: 219, by: 17) {
-                scene.scrollMap(to: FestivalMapLayout.focusedOffset(local: level)); scene.refreshGlassPresentation()
-                XCTAssertLessThanOrEqual(host.artworkCount, 5)
-                XCTAssertLessThanOrEqual(host.surfaceCount, 6)
-            }
+            XCTAssertNotNil(scene.childNode(withName: "//level-grid"))
+            XCTAssertNil(scene.childNode(withName: "//map-route"))
+            XCTAssertEqual(host.artworkCount, 1)
+            XCTAssertLessThanOrEqual(host.surfaceCount, 5)
             scene.closeMenu(); scene.refreshGlassPresentation()
             XCTAssertFalse(host.isPresentingGlass); XCTAssertEqual(host.artworkCount, 0); XCTAssertEqual(host.surfaceCount, 0)
             XCTAssertNotNil(scene.childNode(withName: "//rainbow"))
@@ -126,7 +117,7 @@ final class FestivalGlassTests: XCTestCase {
     }
 
     @MainActor
-    func testLeavingGlassMapKeepsTheStreetInTheLevelBriefingSnapshot() throws {
+    func testLeavingGlassLevelsShowsThePuzzleScenery() throws {
         try withHost { scene, host, _ in
             scene.handleMenu(["start-adventure"]); scene.refreshGlassPresentation()
             XCTAssertGreaterThan(host.artworkCount, 0)

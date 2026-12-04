@@ -89,6 +89,7 @@ extension GameLevel {
     var isBankRoute: Bool { index >= 10 && index % 10 == 3 }
     var isMilestone: Bool { number.isMultiple(of: LevelCatalog.levelsPerArea) }
     var objective: PuzzleObjective {
+        if let signature = SignaturePuzzle.forLevel(index) { return signature.goal.kind }
         if let event = FestivalEvent.forLevel(index) { return event.objective }
         if index < 5 { return .clear }
         if number.isMultiple(of: 10) { return .ceiling }
@@ -100,6 +101,7 @@ extension GameLevel {
         }
     }
     var goal: PuzzleGoal {
+        if let signature = SignaturePuzzle.forLevel(index) { return signature.goal }
         if let event = FestivalEvent.forLevel(index) { return event.goal }
         guard objective != .clear else { return PuzzleGoal() }
         let ordered = initialBubbles.keys.sorted {
@@ -134,6 +136,8 @@ extension GameLevel {
         return PuzzleGoal(kind: objective, targets: targets)
     }
     var initialArmor: Set<Cell> {
+        // The two matching supports on Ren's pinwheel must release on the same shot.
+        if area == 1 && SignaturePuzzle.forLevel(index) != nil { return [] }
         if let event = FestivalEvent.forLevel(index) { return event.armor }
         guard index >= 20, ([2, 9].contains(index % 10) || [.lanterns, .charms].contains(objective)) else { return [] }
         let excluded = Set(initialSpecials.keys).union(goal.remaining)

@@ -1,0 +1,37 @@
+Bubble Quest playtest
+Allow five minutes per player. Use an iPhone with the aim guide on.
+
+Set up
+Open level 35, Ren's pinwheel. For the same board and starting colors
+with each tester, launch a development build with --pinwheel-preview.
+Relaunch between trials to reset the board. The shortcut uses a separate
+test profile. On a campaign replay the colors can change.
+
+Watch two shots
+1. Ask the player to aim up through the center opening and hold.
+2. On a fresh board, ask them to choose a wall and aim a bank shot.
+3. Before each release ask, "Where do you think the bubble will land?"
+   Have them point to the spot. If they expect lanterns to come free,
+   ask which ones. Let them release without coaching.
+4. For each shot record the player's prediction, the landing ring, and
+   where the bubble actually attached. When a match pops immediately,
+   use the matched group and the lanterns freed to identify the landing.
+   If the predicted and actual spots are hard to distinguish, record
+   that uncertainty. Note device, wall, bubble color, and ceiling height.
+
+Facilitator reference
+On the starting board the straight shot reaches the roof between the
+two wings. A shallow bank can touch an outer wing. Matching its support
+color releases the two lanterns on that side. The development setup
+loads the left support color first and the right support color next.
+Let the player finish the second wing. Ask what happened to the last
+lantern and whether they saw where it went.
+
+After the player has tried two other levels, ask one question without
+naming the pinwheel. "Which level do you remember, and why?"
+
+Trial notes
+Player prediction | Landing ring | Actual landing | Lanterns freed
+Straight shot     |              |                |
+Wall shot         |              |                |
+Remembered level and reason:

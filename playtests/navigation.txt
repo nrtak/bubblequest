@@ -1,0 +1,34 @@
+Bubble Quest | iPhone navigation playtest
+
+Use an iPhone running the build with the named festival visits. Give each player
+the phone separately, open at Welcome. Read only the prompt for their session.
+
+Session 1 | First-time player
+Use a new, separate profile. Allow time to clear the first three levels because
+Hana's first request opens afterward.
+Say: "Try the first three puzzles. Then find something optional to do at the
+festival. After you have found it, show me how you would play level 4."
+
+Session 2 | Returning player
+Use a test profile with levels 1-34 cleared, level 35 available, and Ren's
+pinwheel quest available. Check the setup before handing over the phone.
+Say: "Pick up where you left off and finish a puzzle. When you see your
+choices, tell me where you think each one goes. Find something optional
+to do with Ren, then show me how you would play the next regular level."
+
+Observer notes
+Let the player choose. If they pause, wait. Record the screen, what they
+expected, what they tapped first, and how they recovered. If they ask for
+help, note their exact question before offering any hint.
+
+For each player, record these three outcomes as independent, with help, or
+not reached: played the intended level; found an optional quest; returned to
+the next regular level. If a player stops at a puzzle, record that separately
+from difficulty navigating. For the returning player, note whether they could
+predict both destinations on the win screen before tapping.
+
+iPhone model / build:
+Profile and starting level:
+Played level / found quest / returned to next level:
+First unexpected tap or hesitation:
+Player's words:

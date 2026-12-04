@@ -53,7 +53,7 @@ final class ReleaseReadinessTests: XCTestCase {
             view.presentScene(nil)
             let reopened = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
             view.presentScene(reopened)
-            reopened.handleMenu(["start-continue"])
+            reopened.openCurrentPuzzleFromWelcome()
             reopened.handleMenu(["briefing-play"])
             let after = try XCTUnwrap(profiles.makeProgress().checkpoint)
             XCTAssertEqual(after.shots, before.shots)
@@ -67,7 +67,7 @@ final class ReleaseReadinessTests: XCTestCase {
     @MainActor
     func testLongInterruptionDoesNotAdvanceCeilingOrUseAnotherTry() throws {
         try withSavedAttempt { scene, _, profiles in
-            scene.handleMenu(["start-continue"])
+            scene.openCurrentPuzzleFromWelcome()
             scene.handleMenu(["briefing-play"])
             scene.update(100)
             scene.update(100.5)

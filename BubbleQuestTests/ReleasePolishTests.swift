@@ -80,19 +80,11 @@ final class ReleasePolishTests: XCTestCase {
             let view = SKView(frame: CGRect(origin: .zero, size: size)); view.presentScene(scene)
             defer { view.presentScene(nil) }
             let play = try XCTUnwrap(scene.childNode(withName: "//start-continue") as? SKShapeNode)
-            XCTAssertEqual(play.fillColor.cgColor.alpha, 0, "The play target must not add a second visible box")
-            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 195, y: 410)).contains("start-continue"))
+            XCTAssertTrue(scene.interactionNames(at: play.convert(.zero, to: scene)).contains("start-continue"))
             XCTAssertTrue(scene.isMenuControl(["start-continue"]))
-            XCTAssertFalse(scene.isMenuControl(["title-illustration"]))
-            let account = try XCTUnwrap(scene.childNode(withName: "//title-visit"))
-            let text = try XCTUnwrap(account.children.compactMap { $0 as? SKLabelNode }.first)
-            XCTAssertEqual(text.verticalAlignmentMode, .center)
-            XCTAssertEqual(text.position.x, 0)
-                let subtitle = try XCTUnwrap(account.children.compactMap { $0 as? SKLabelNode }.last)
-                XCTAssertEqual(subtitle.text, "Quests & rewards")
-                XCTAssertEqual(subtitle.position.x, 0)
-                XCTAssertGreaterThan(text.frame.minY, subtitle.frame.maxY)
-            XCTAssertLessThan(account.calculateAccumulatedFrame().maxY, play.calculateAccumulatedFrame().minY - 20)
+            let profile = try XCTUnwrap(scene.childNode(withName: "//profile-picker"))
+            XCTAssertGreaterThan(profile.frame.minY, play.frame.maxY + 12)
+            XCTAssertNil(scene.childNode(withName: "//area-festival"))
             XCTAssertNil(scene.childNode(withName: "//start-menu-heading"))
         }
     }
@@ -125,8 +117,8 @@ final class ReleasePolishTests: XCTestCase {
             if !LevelCatalog.level(index).board.armor.isEmpty && FestivalEvent.forLevel(index) == nil {
                 XCTAssertTrue(summary?.text?.contains("Ice rings need two matches.") == true)
             }
-            if !LevelCatalog.level(index).board.blockers.isEmpty && FestivalEvent.forLevel(index) == nil {
-                XCTAssertTrue(summary?.text?.contains("Drop or bomb wooden blocks.") == true)
+            if !LevelCatalog.level(index).board.blockers.isEmpty {
+                XCTAssertTrue(summary?.text?.contains("Pop the bubbles holding up wooden blocks or use a Bomb.") == true)
             }
             XCTAssertGreaterThan(heading.frame.minY, budget.frame.maxY)
             if let summary {
@@ -136,6 +128,39 @@ final class ReleasePolishTests: XCTestCase {
             }
             XCTAssertNil(scene.childNode(withName: "//flying-bubble"))
             scene.handleMenu(["briefing-back"])
+        }
+    }
+
+    @MainActor
+    func testParadeRouteAndWoodRemovalAreAcknowledgedIndependently() throws {
+        for knowsRoute in [false, true] {
+            for knowsRemoval in [false, true] {
+                let suite = "ParadeBriefing-\(UUID().uuidString)"
+                let defaults = UserDefaults(suiteName: suite)!
+                let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+                defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+                let profiles = GameProfiles(registry: defaults, directory: directory, namespace: suite)
+                let progress = profiles.makeProgress()
+                progress.recordVictory(index: 38, score: 100, stars: 1)
+                progress.tutorialSeen = true; progress.practiceDone = true
+                progress.learnObstacle("wood")
+                if knowsRoute { progress.learnObstacle("festival-event-39") }
+                if knowsRemoval { progress.learnObstacle("wood-removal") }
+                let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
+                let view = SKView(frame: CGRect(x: 0, y: 0, width: 375, height: 667))
+                view.presentScene(scene); defer { view.presentScene(nil) }
+                scene.showLevelPage(area: 1)
+                scene.handleMenu(["level-39"])
+                let note = (scene.childNode(withName: "//briefing-objective-summary") as? SKLabelNode)?.text ?? ""
+                XCTAssertEqual(note.contains(FestivalEvent.parade.retryTip), !knowsRoute)
+                XCTAssertEqual(note.contains("wooden blocks or use a Bomb"), !knowsRemoval)
+                scene.handleMenu(["briefing-back"])
+                XCTAssertEqual(progress.hasLearnedObstacle("festival-event-39"), knowsRoute)
+                XCTAssertEqual(progress.hasLearnedObstacle("wood-removal"), knowsRemoval)
+                scene.handleMenu(["level-39"]); scene.handleMenu(["briefing-play"])
+                XCTAssertTrue(progress.hasLearnedObstacle("festival-event-39"))
+                XCTAssertTrue(progress.hasLearnedObstacle("wood-removal"))
+            }
         }
     }
 

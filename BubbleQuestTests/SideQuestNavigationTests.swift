@@ -88,7 +88,7 @@ final class SideQuestNavigationTests: XCTestCase {
         for level in 0..<6 { progress.recordVictory(index: level, score: 100, stars: 1) }
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         scene.didMove(to: SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)))
-        scene.handleMenu(["title-visit"]); scene.handleMenu(["festival-quests"])
+        scene.handleMenu(["start-continue"]); scene.handleMenu(["area-festival"]); scene.handleMenu(["festival-quests"])
         let map = try XCTUnwrap(scene.childNode(withName: "//quest-parcels")?.parent)
         let cards = map.children.compactMap { $0 as? SKShapeNode }.filter { $0.name?.hasPrefix("quest-") == true }
         for (index, card) in cards.enumerated() {
@@ -109,7 +109,7 @@ final class SideQuestNavigationTests: XCTestCase {
         }
         XCTAssertFalse(profiles.makeProgress().adventure.accepted(FestivalQuest.all[0]))
         XCTAssertEqual(profiles.makeProgress().unlockedLevel, 6)
-        scene.handleMenu(["quest-back"]); scene.handleMenu(["home"]); scene.handleMenu(["title-levels"])
+        scene.handleMenu(["quest-back"]); scene.handleMenu(["home"]); scene.handleMenu(["start-continue"])
         XCTAssertNotNil(scene.childNode(withName: "//level-6"))
     }
 
@@ -125,7 +125,7 @@ final class SideQuestNavigationTests: XCTestCase {
         for level in 0..<6 { progress.recordVictory(index: level, score: 100, stars: 1) }
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         scene.didMove(to: SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)))
-        scene.handleMenu(["title-visit"]); scene.handleMenu(["festival-quests"])
+        scene.handleMenu(["start-continue"]); scene.handleMenu(["area-festival"]); scene.handleMenu(["festival-quests"])
         scene.handleMenu(["quest-parcels"])
         scene.handleMenu(["quest-accept"]); scene.handleMenu(["briefing-play"])
         XCTAssertTrue(profiles.makeProgress().hasMet(FestivalHost.all[0]))
@@ -134,8 +134,8 @@ final class SideQuestNavigationTests: XCTestCase {
         for level in 0..<3 { adventure.recordWin(level: level, play: QuestPlay(collected: [quest.id]), completedLevels: 6) }
         adventure.chooseStyle(2, for: quest)
         // Reload progress as the game does when selecting a player.
-        scene.handleMenu(["home"]); scene.handleMenu(["players"]); scene.handleMenu(["player-original"]); scene.handleMenu(["briefing-play"])
-        scene.handleMenu(["title-visit"]); scene.handleMenu(["festival-quests"])
+        scene.handleMenu(["home"]); scene.handleMenu(["profile-picker"]); scene.handleMenu(["player-original"]); scene.handleMenu(["briefing-play"])
+        scene.handleMenu(["start-continue"]); scene.handleMenu(["area-festival"]); scene.handleMenu(["festival-quests"])
         if scene.childNode(withName: "//quest-parcels") != nil { scene.handleMenu(["quest-parcels"]) }
         XCTAssertNotNil(scene.childNode(withName: "//quest-style-2"))
         XCTAssertEqual(profiles.makeProgress().adventure.style(quest), 2)

@@ -21,7 +21,7 @@ struct FestivalArea {
 }
 
 struct GameLevel {
-    static let balanceVersion = 8
+    static let balanceVersion = 9
     let index: Int
     let area: Int
     let shots: Int
@@ -51,13 +51,15 @@ struct GameLevel {
         let style = area < 5 ? area : 2 + area % 3
         let kind: SpecialBubble = style == 2 ? .lantern : style == 3 ? .riverPearl : .blossomSpark
         let color = style == 2 ? 1 : style == 3 ? 2 : 0
-        let cell = initialBubbles.keys.filter { $0.row > 0 && initialBubbles[$0] == color }
+        let targets = goal.remaining
+        let eligible = initialBubbles.keys.filter { $0.row > 0 && !targets.contains($0) }
+        let cell = eligible.filter { initialBubbles[$0] == color }
             .sorted { $0.row == $1.row ? $0.column < $1.column : $0.row > $1.row }.first
         var specials = cell.map { [$0: kind] } ?? [:]
         if area >= 3 && index % 10 >= 6 {
             let earlier: [SpecialBubble] = area == 3 ? [.lantern] : [.lantern, .riverPearl]
             let layout = BubbleBoard(bubbles: initialBubbles)
-            let candidates = initialBubbles.keys.filter { $0.row > 0 && specials[$0] == nil && layout.connected(from: $0, matchingColor: true).count >= 2 }
+            let candidates = eligible.filter { specials[$0] == nil && layout.connected(from: $0, matchingColor: true).count >= 2 }
                 .sorted { $0.row == $1.row ? $0.column < $1.column : $0.row > $1.row }
             for (cell, special) in zip(candidates, earlier) { specials[cell] = special }
         }
@@ -77,7 +79,7 @@ struct GameLevel {
     /// Seeded generation keeps the level's depth, row populations, palette and budget.
     func randomized(seed: UInt64) -> GameLevel {
         var random = LayoutRandom(state: seed)
-        if FestivalEvent.forLevel(index) != nil {
+        if FestivalEvent.forLevel(index) != nil || SignaturePuzzle.forLevel(index) != nil {
             let palette = Set(initialBubbles.values).sorted()
             let shuffled = palette.shuffled(using: &random)
             let mapping = Dictionary(uniqueKeysWithValues: zip(palette, shuffled))
@@ -212,6 +214,10 @@ enum LevelCatalog {
     }
     static let levels: [GameLevel] = (0..<levelCount).map { index in
         let area = index / levelsPerArea
+        if let signature = SignaturePuzzle.forLevel(index) {
+            let shots = area < 2 ? 17 : 15
+            return GameLevel(index: index, area: area, shots: shots, initialBubbles: signature.bubbles)
+        }
         let layoutIndex = min(index, 49)
         let local = layoutIndex % 10
         let layoutArea = layoutIndex / 10
@@ -446,7 +452,11 @@ final class GameProgress {
     func freshLayout(for level: Int) -> (level: GameLevel, seed: UInt64) {
         let base = LevelCatalog.level(level)
         let key = "layoutHistory-\(level)"
-        let history = defaults.stringArray(forKey: key) ?? []
+        // Four-color authored boards have only 24 permutations. Allow older
+        // palettes to return while keeping consecutive attempts different.
+        let preservesShape = FestivalEvent.forLevel(level) != nil || SignaturePuzzle.forLevel(level) != nil
+        let historyLimit = preservesShape ? 12 : 24
+        let history = (defaults.stringArray(forKey: key) ?? []).suffix(historyLimit)
         var seed = UInt64.random(in: 1...UInt64.max)
         var candidate = base.randomized(seed: seed)
         func fingerprint(_ value: GameLevel) -> String {
@@ -457,11 +467,14 @@ final class GameProgress {
             return String(hash, radix: 16)
         }
         let seen = Set(history)
-        for _ in 0..<1024 {
-            if !seen.contains(fingerprint(candidate)) { break }
-            seed = seed &+ 1; candidate = base.randomized(seed: seed)
+        var mark = fingerprint(candidate)
+        for _ in 0..<64 {
+            if !seen.contains(mark) { break }
+            seed = seed &+ 1
+            candidate = base.randomized(seed: seed)
+            mark = fingerprint(candidate)
         }
-        defaults.set(history + [fingerprint(candidate)], forKey: key)
+        defaults.set(Array(history.suffix(historyLimit - 1)) + [mark], forKey: key)
         return (candidate, seed)
     }
     var unlockedLevel: Int {

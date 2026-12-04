@@ -112,7 +112,7 @@ final class ChallengeVarietyTests: XCTestCase {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
-        scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
+        scene.openCurrentPuzzleFromWelcome(); scene.handleMenu(["briefing-play"])
         scene.launchShot(angle: 0)
         scene.setActive(false)
         let saved = try XCTUnwrap(profiles.makeProgress().checkpoint)

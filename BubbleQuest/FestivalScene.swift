@@ -24,6 +24,7 @@ final class FestivalScene: SKScene {
     private var warnedLowBoard = false
     private var resultsArea = 0
     private var albumTab = "souvenirs"
+    private let replaysPerPage = 10
     private var albumPage = 0
     private var albumArea = 0
     private var albumSelection = 0
@@ -66,7 +67,7 @@ final class FestivalScene: SKScene {
               saved.level != level || (saved.challenge ?? false) != challengeMode else { return nil }
         return "\(saved.challenge == true ? "challenge" : "level") \(saved.level + 1)"
     }
-    private var hostStageAdvanced = false
+    private var milestoneVisitTitle: String?
     private var mapArea = 0
     private var pressureBalanceVersion = GameLevel.balanceVersion
     private var menuKind = "title" { didSet { updateMusic() } }
@@ -153,7 +154,13 @@ final class FestivalScene: SKScene {
     private var questMarkers: [Cell: String] = [:]
 
     private static func defaultProfiles() -> GameProfiles {
-        GameProfiles(registry: ProcessInfo.processInfo.arguments.contains(where: { $0.hasSuffix("-preview") }) ? UserDefaults(suiteName: "BubbleQuestPreview")! : .standard)
+        if ProcessInfo.processInfo.arguments.contains("--pinwheel-preview") {
+            let suite = "BubbleQuest.PinwheelPlaytest"
+            return GameProfiles(registry: UserDefaults(suiteName: suite)!,
+                                directory: FileManager.default.temporaryDirectory.appendingPathComponent(suite),
+                                namespace: suite)
+        }
+        return GameProfiles(registry: ProcessInfo.processInfo.arguments.contains(where: { $0.hasSuffix("-preview") }) ? UserDefaults(suiteName: "BubbleQuestPreview")! : .standard)
     }
 
     init(size: CGSize, profiles: GameProfiles) {
@@ -193,6 +200,20 @@ final class FestivalScene: SKScene {
         iconButton("gearshape.fill", name: "game-menu", point: GameplayHUDLayout.settingsCenter)
         boosterButton(.rainbow, name: "rainbow", point: CGPoint(x: 263, y: 84))
         boosterButton(.bomb, name: "bomb", point: CGPoint(x: 330, y: 84))
+        if ProcessInfo.processInfo.arguments.contains("--pinwheel-preview") {
+            // Relaunch for each tester to present the same board and the same two colors.
+            let pinwheel = LevelCatalog.level(34)
+            progress.tutorialSeen = true
+            if progress.unlockedLevel < pinwheel.index {
+                progress.recordVictory(index: pinwheel.index - 1, score: 100, stars: 1)
+            }
+            progress.save(GameCheckpoint(level: pinwheel.index, board: pinwheel.board, shots: pinwheel.shots,
+                                         score: 0, current: 0, next: 1, bag: [], rainbow: 0, bomb: 0,
+                                         play: QuestPlay(), goal: pinwheel.goal))
+            level = pinwheel.index
+            resumeSavedPuzzle(confirmed: true)
+            return
+        }
         level = progress.unlockedLevel
         if ProcessInfo.processInfo.arguments.contains("--dusk-preview") { level = 89 }
         if ProcessInfo.processInfo.arguments.contains("--courtyard-preview") { level = 20 }
@@ -486,7 +507,8 @@ final class FestivalScene: SKScene {
             label.text = "\(state.available)/5 tries" + (state.available < 5 ? " • +1 in " + state.countdown(at: Date()) : "")
             if !won, let button = gameRoot.childNode(withName: "//result-next"),
                let title = button.children.compactMap({ $0 as? SKLabelNode }).first {
-                title.text = state.available > 0 ? "Try again" : "Wait for a try"
+                button.userData?["returnsToLevels"] = state.available == 0
+                title.text = state.available > 0 ? "Try again" : "Back to levels"
             }
         }
     }
@@ -676,7 +698,7 @@ final class FestivalScene: SKScene {
         button.position = point
         button.name = name
         let secondary = (name == "result-next" && parent.childNode(withName: "result-play") != nil) || name == "home" || name.hasPrefix("host-quest-") || name.hasPrefix("setting-") || name.contains("back") || name.hasSuffix("-close") ||
-            ["title-visit", "title-levels", "festival-quests", "neighbors", "courtyard-quest", "courtyard-levels", "courtyard-return", "market-return", "buddy-later", "game-map", "game-restart", "settings", "players", "game-music", "sound-levels", "control-settings", "play-results", "tutorial", "friends", "album-open", "open-wheel", "garden-open", "daily-open", "music-down", "music-up", "effects-down", "effects-up"].contains(name)
+            ["festival-levels", "festival-quests", "neighbors", "courtyard-quest", "courtyard-levels", "courtyard-return", "market-return", "buddy-later", "game-map", "game-restart", "settings", "game-music", "sound-levels", "control-settings", "play-results", "tutorial", "friends", "album-open", "open-wheel", "garden-open", "daily-open", "music-down", "music-up", "effects-down", "effects-up"].contains(name)
         button.fillColor = secondary ? FestivalStyle.teal : FestivalStyle.actionCoral
         FestivalStyle.finish(button, as: .lacquer)
         button.userData = ["glassRole": secondary ? "secondary" : "primary"] as NSMutableDictionary
@@ -693,7 +715,7 @@ final class FestivalScene: SKScene {
             }
         }
         let symbols = ["Back to levels": "square.grid.2x2.fill", "Back to the wheel": "gift.fill", "Spin": "sparkles", "Neighbors": "person.2.fill", "Prize Wheel": "gift.fill", "Pins": "star.circle.fill"]
-        if let symbol = symbols[title] {
+        if name != "result-next", let symbol = symbols[title] {
             let icon = questIcon(symbol, size: 20, color: .white)
             icon.position.x = -width / 2 + 23; button.addChild(icon)
             if let text = button.children.first as? SKLabelNode {
@@ -702,7 +724,7 @@ final class FestivalScene: SKScene {
             }
         }
         let navigationRows = ["sound-levels": "speaker.wave.2.fill", "control-settings": "hand.point.up.left.fill",
-                              "tutorial": "questionmark.circle", "play-results": "chart.bar.fill", "players": "person.crop.circle"]
+                              "tutorial": "questionmark.circle", "play-results": "chart.bar.fill", "game-restart": "arrow.counterclockwise"]
         if name.hasPrefix("setting-") || navigationRows[name] != nil {
             // Quiet rows share the containing card; only the state badge is boxed.
             button.fillColor = .clear; button.strokeColor = .clear; button.fillTexture = nil
@@ -758,16 +780,6 @@ final class FestivalScene: SKScene {
         (button.children.first as? SKLabelNode)?.position.x = 12
     }
 
-    private var campaignActionTitle: String {
-        if let saved = progress.checkpoint {
-            let mode = saved.challenge == true ? "challenge" : "level"
-            return "Resume \(mode) \(saved.level + 1)"
-        }
-        let index = progress.unlockedLevel
-        let verb = progress.stars(index) > 0 ? "Replay" : "Play"
-        return "\(verb) level \(index + 1)"
-    }
-
     private func showTitle() {
         leaveDailyPuzzle()
         menuKind = "title"
@@ -775,73 +787,46 @@ final class FestivalScene: SKScene {
         let portrait = SKSpriteNode(imageNamed: "festival-title-group-logo")
         portrait.name = "title-illustration"; portrait.size = CGSize(width: 342, height: 228)
         portrait.position = CGPoint(x: 195, y: 665); overlay.addChild(portrait)
-        let continuePanel = panel(width: 342, height: 202, point: CGPoint(x: 195, y: 410), parent: overlay)
-        continuePanel.name = "continue-panel"; continuePanel.fillColor = FestivalStyle.actionCoral
-        continuePanel.userData?["glassRole"] = "primary"
-        FestivalStyle.finish(continuePanel, as: .lacquer)
-        // One visual play card; its transparent hit area adds no nested panel.
-        let play = SKShapeNode(rectOf: CGSize(width: 342, height: 202), cornerRadius: 20)
-        play.position = continuePanel.position; play.name = "start-continue"
-        play.fillColor = .clear; play.strokeColor = .clear; overlay.addChild(play)
-        play.userData = ["isControl": true] as NSMutableDictionary
+        let profile = panel(width: 326, height: 74, point: CGPoint(x: 195, y: 480), parent: overlay)
+        profile.name = "profile-picker"; profile.userData?["isControl"] = true
         let welcome = SKLabelNode(fontNamed: "AvenirNext-Bold")
         welcome.name = "welcome-player"; welcome.text = "Welcome, \(profiles.active.name)"
-        welcome.userData = ["isControl": true] as NSMutableDictionary
         welcome.fontSize = 18; welcome.numberOfLines = 2; welcome.preferredMaxLayoutWidth = 280
         welcome.lineBreakMode = .byCharWrapping; welcome.verticalAlignmentMode = .center
-        welcome.position = CGPoint(x: 0, y: 67); play.addChild(welcome)
-        let chevron = questIcon("chevron.right", size: 14, color: .white)
-        chevron.position = CGPoint(x: 151, y: 67); play.addChild(chevron)
-        let divider = SKSpriteNode(color: UIColor.white.withAlphaComponent(0.35), size: CGSize(width: 300, height: 1))
-        divider.position.y = 34; play.addChild(divider)
-        let icon = questIcon("play.fill", size: 30, color: .white)
-        icon.position = CGPoint(x: -126, y: 12); play.addChild(icon)
-        let area = progress.currentLevel / LevelCatalog.levelsPerArea
-        label(campaignActionTitle, size: 25, point: CGPoint(x: 18, y: 9), parent: play)
-        if let heading = play.children.last as? SKLabelNode { fitLabel(heading, width: 258) }
-        if let project = progress.festivalProject(area: area), !project.complete, progress.checkpoint?.challenge != true {
-            label(project.milestonePreview, size: 16, point: CGPoint(x: 0, y: -28), parent: play)
-            if let hint = play.children.last as? SKLabelNode { fitLabel(hint, width: 310) }
-        }
-        label("Saved on this device \u{2022} \(progress.totalStars) stars", size: 14,
-              point: CGPoint(x: 0, y: -73), parent: play)
-        menuButton("Levels", name: "title-levels", point: CGPoint(x: 89, y: 230), parent: overlay, width: 130, height: 56)
-        menuButton("Festival", name: "title-visit", point: CGPoint(x: 231, y: 230), parent: overlay, width: 130, height: 56)
-        if let visit = overlay.childNode(withName: "title-visit") {
-            if let title = visit.children.first as? SKLabelNode {
-                title.fontSize = 18; title.position.y = 9
-            }
-            label("Quests & rewards", size: 12, point: CGPoint(x: 0, y: -16), parent: visit)
-            if let caption = visit.children.last as? SKLabelNode { fitLabel(caption, width: 112) }
-        }
-        let settings = panel(width: 56, height: 56, point: CGPoint(x: 338, y: 230), parent: overlay)
-        settings.name = "settings"; settings.fillColor = UIColor(white: 0.96, alpha: 1)
-        settings.userData?["glassRole"] = "light"
-        settings.userData?["isControl"] = true
-        let gear = questIcon("gearshape.fill", size: 26, color: FestivalStyle.ink); settings.addChild(gear)
+        welcome.position.y = 10; profile.addChild(welcome)
+        label("Switch profile", size: 13, point: CGPoint(x: 0, y: -26), parent: profile)
+        let returning = progress.completedCount > 0 || progress.checkpoint != nil
+        menuButton(returning ? "Resume" : "Start", name: "start-continue", point: CGPoint(x: 195, y: 362),
+                   parent: overlay, width: 300, height: 70)
+        menuButton("Settings", name: "settings", point: CGPoint(x: 195, y: 237),
+                   parent: overlay, width: 168, height: 50)
     }
 
     private func showPlayers(message: String? = nil) {
         menuKind = "players"
         let overlay = makeMenu(background: "festival-courtyard")
         panel(width: 342, height: 625, point: CGPoint(x: 195, y: 435), parent: overlay)
-        label("Player names", size: 27, point: CGPoint(x: 195, y: 708), parent: overlay)
-        label("Each name has its own save", size: 16, point: CGPoint(x: 195, y: 674), parent: overlay)
+        label("Profiles", size: 27, point: CGPoint(x: 195, y: 708), parent: overlay)
+        label("Each profile has its own progress", size: 16, point: CGPoint(x: 195, y: 674), parent: overlay)
         playersPage = min(max(0, playersPage), (profiles.players.count - 1) / 4)
         for (row, player) in profiles.players.dropFirst(playersPage * 4).prefix(4).enumerated() {
             let y = CGFloat(613 - row * 79)
             menuButton(player.name + (player.id == profiles.active.id ? " ✓" : ""), name: "player-\(player.id)", point: CGPoint(x: 195, y: y), parent: overlay, width: 300, height: 53)
-            label("\(GameProgress(defaults: profiles.defaults(for: player)).currentLevel + 1) • Saved on this device", size: 12, point: CGPoint(x: 195, y: y - 37), parent: overlay)
+            label("Level \(GameProgress(defaults: profiles.defaults(for: player)).currentLevel + 1) • Saved on this device", size: 12, point: CGPoint(x: 195, y: y - 37), parent: overlay)
         }
         if profiles.players.count > 4 {
-            menuButton("‹", name: "players-prev", point: CGPoint(x: 69, y: 291), parent: overlay, width: 60, height: 44)
+            if playersPage > 0 {
+                menuButton("‹", name: "players-prev", point: CGPoint(x: 69, y: 291), parent: overlay, width: 60, height: 44)
+            }
             label("\(playersPage + 1)/\((profiles.players.count + 3) / 4)", size: 16, point: CGPoint(x: 195, y: 285), parent: overlay)
-            menuButton("›", name: "players-next", point: CGPoint(x: 321, y: 291), parent: overlay, width: 60, height: 44)
+            if (playersPage + 1) * 4 < profiles.players.count {
+                menuButton("›", name: "players-next", point: CGPoint(x: 321, y: 291), parent: overlay, width: 60, height: 44)
+            }
         }
-        menuButton("Add a player name", name: "player-create", point: CGPoint(x: 195, y: 231), parent: overlay, height: 48)
+        menuButton("Add profile", name: "player-create", point: CGPoint(x: 195, y: 231), parent: overlay, height: 48)
         menuButton("Rename \(profiles.active.name)", name: "player-rename", point: CGPoint(x: 195, y: 172), parent: overlay, height: 44)
         if let message { label(message, size: 12, point: CGPoint(x: 195, y: 118), parent: overlay) }
-        menuButton("Main menu", name: "home", point: CGPoint(x: 195, y: 65), parent: overlay, height: 44)
+        menuButton("Welcome", name: "home", point: CGPoint(x: 195, y: 65), parent: overlay, height: 44)
     }
 
     // First launch and every profile change use the same home, regardless of tutorial progress.
@@ -981,7 +966,7 @@ final class FestivalScene: SKScene {
         addCourtyardRewardPreview(area: area, to: overlay)
         let continueTitle = action == "play" ? "Play level \(level + 1)" : action == "resume" ? "Resume level \(level + 1)" : "Levels"
         menuButton(continueTitle, name: "courtyard-welcome-explore", point: CGPoint(x: 195, y: 166), parent: overlay, width: 340, height: 54)
-        menuButton("Main menu", name: "courtyard-welcome-back", point: CGPoint(x: 195, y: 87), parent: overlay, width: 176, height: 44)
+        menuButton("Welcome", name: "courtyard-welcome-back", point: CGPoint(x: 195, y: 87), parent: overlay, width: 176, height: 44)
         let quiet = UIAccessibility.isReduceMotionEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled
         for index in 0..<(quiet ? 3 : 12) {
             let charm = questIcon(index % 2 == 0 ? "sparkles" : "star.fill", size: 15, color: index % 2 == 0 ? .systemYellow : .systemPink)
@@ -1213,7 +1198,7 @@ final class FestivalScene: SKScene {
             gift.addChild(questIcon("gift.fill", size: 14, color: FestivalStyle.ink))
             button.addChild(gift)
         }
-        menuButton("Main menu", name: "home", point: CGPoint(x: 105, y: 87), parent: overlay, width: 166, height: 54)
+        menuButton("Levels", name: "festival-levels", point: CGPoint(x: 105, y: 87), parent: overlay, width: 166, height: 54)
         menuButton("Neighbors", name: "neighbors",
                    point: CGPoint(x: 285, y: 87), parent: overlay, width: 166, height: 54)
     }
@@ -1230,20 +1215,24 @@ final class FestivalScene: SKScene {
         mapArea = min(max(0, mapArea), lastArea)
         let area = LevelCatalog.areas[mapArea]
         let overlay = makeMenu(background: area.background)
-        let grid = panel(width: 362, height: 600, point: CGPoint(x: 195, y: 458), parent: overlay)
+        let saved = progress.checkpoint
+        let challenge = saved.flatMap { checkpoint in
+            checkpoint.challenge == true && checkpoint.level / LevelCatalog.levelsPerArea == mapArea ? checkpoint : nil
+        }
+        let extra: CGFloat = challenge == nil ? 0 : 44
+        let grid = panel(width: 362, height: 600 + extra, point: CGPoint(x: 195, y: 458 - extra / 2), parent: overlay)
         grid.name = "level-grid"
         let first = mapArea * LevelCatalog.levelsPerArea
         label("Levels \(first + 1)\u{2013}\(first + LevelCatalog.levelsPerArea)", size: 24,
-              point: CGPoint(x: 0, y: 254), parent: grid)
-        label(area.name, size: 16, point: CGPoint(x: 0, y: 225), parent: grid)
+              point: CGPoint(x: 0, y: 254 + extra / 2), parent: grid)
+        label("\(profiles.active.name) • \(area.name)", size: 16, point: CGPoint(x: 0, y: 225 + extra / 2), parent: grid)
         if let title = grid.children.last as? SKLabelNode { fitLabel(title, width: 222) }
         if mapArea > 0 {
-            menuButton("\u{2039}", name: "area-prev", point: CGPoint(x: -144, y: 250), parent: grid, width: 54, height: 56)
+            menuButton("\u{2039}", name: "area-prev", point: CGPoint(x: -144, y: 250 + extra / 2), parent: grid, width: 54, height: 56)
         }
         if mapArea < lastArea {
-            menuButton("\u{203a}", name: "area-next", point: CGPoint(x: 144, y: 250), parent: grid, width: 54, height: 56)
+            menuButton("\u{203a}", name: "area-next", point: CGPoint(x: 144, y: 250 + extra / 2), parent: grid, width: 54, height: 56)
         }
-        let saved = progress.checkpoint
         let unlocked = progress.unlockedLevel
         for offset in 0..<LevelCatalog.levelsPerArea {
             let index = first + offset
@@ -1255,7 +1244,7 @@ final class FestivalScene: SKScene {
             tile.fillColor = current ? FestivalStyle.actionCoral : available ? FestivalStyle.teal : FestivalStyle.ink
             tile.strokeColor = current ? FestivalStyle.brass : UIColor.white.withAlphaComponent(0.4)
             tile.lineWidth = current ? 3 : 1
-            tile.position = CGPoint(x: CGFloat(-129 + offset % 4 * 86), y: CGFloat(160 - offset / 4 * 96))
+            tile.position = CGPoint(x: CGFloat(-129 + offset % 4 * 86), y: CGFloat(160 - offset / 4 * 96) + extra / 2)
             grid.addChild(tile)
             label("\(index + 1)", size: 25, point: CGPoint(x: 0, y: 4), parent: tile)
             if available {
@@ -1275,8 +1264,12 @@ final class FestivalScene: SKScene {
                 lock.position.y = -17; tile.addChild(lock)
             }
         }
-        menuButton("Main menu", name: "home", point: CGPoint(x: 105, y: 92), parent: overlay, width: 166, height: 56)
-        menuButton("Festival", name: "area-festival", point: CGPoint(x: 285, y: 92), parent: overlay, width: 166, height: 56)
+        if let challenge {
+            menuButton("Resume challenge \(challenge.level + 1)", name: "resume-challenge",
+                       point: CGPoint(x: 195, y: 155), parent: overlay, width: 238, height: 44)
+        }
+        menuButton("Welcome", name: "home", point: CGPoint(x: 105, y: 78), parent: overlay, width: 166, height: 56)
+        menuButton("Festival & quests", name: "area-festival", point: CGPoint(x: 285, y: 78), parent: overlay, width: 166, height: 56)
     }
 
     private func availableColor() -> Int {
@@ -1338,7 +1331,7 @@ final class FestivalScene: SKScene {
         }
     }
 
-    private func updateAim(_ target: CGPoint) {
+    internal func updateAim(_ target: CGPoint) {
         guidedFlight = nil
         let location = BubblePoint(x: Double(target.x), y: Double(target.y))
         if aimGesture.isActive { aimGesture.update(at: location) }
@@ -1393,6 +1386,7 @@ final class FestivalScene: SKScene {
         }
         if let landing = flight.landing {
             let hint = SKShapeNode(circleOfRadius: radius)
+            hint.name = "aim-landing"
             hint.strokeColor = .systemYellow
             hint.fillColor = palette[currentColor].withAlphaComponent(0.24)
             hint.lineWidth = 3
@@ -1463,13 +1457,16 @@ final class FestivalScene: SKScene {
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         gameRoot.removeAction(forKey: "control-help")
         guard aiming, let touch = aimTouch, touches.contains(touch), !finished, projectile == nil, !loadingBubble, levelMenu == nil else { return }
+        releaseAim(at: touch.location(in: self))
+    }
+
+    internal func releaseAim(at lift: CGPoint) {
         aimTouch = nil
         aiming = false
         guide.removeAllChildren()
         gameRoot.childNode(withName: "cancel-cue")?.isHidden = true
         let preview = guidedFlight
         guidedFlight = nil
-        let lift = touch.location(in: self)
         guard let angle = aimGesture.end(at: BubblePoint(x: Double(lift.x), y: Double(lift.y))) else { return }
         launchShot(angle: angle, preview: preview)
     }
@@ -1481,12 +1478,14 @@ final class FestivalScene: SKScene {
             if won { showDailyPuzzle() } else { beginSelectedLevel() }
             return
         }
-        if !won && progress.lives(for: level, challenge: challengeMode).available == 0 {
-            showLives()
+        let returnsToLevels = gameRoot.childNode(withName: "//result-next")?.userData?["returnsToLevels"] as? Bool ?? false
+        if !won && (returnsToLevels || progress.lives(for: level, challenge: challengeMode).available == 0) {
+            clearFinishedAttempt()
+            showLevelPage(area: level / LevelCatalog.levelsPerArea)
             return
         }
-        if won && hostStageAdvanced {
-            hostStageAdvanced = false
+        if won && milestoneVisitTitle != nil {
+            milestoneVisitTitle = nil
             showFestivalHub(area: level / LevelCatalog.levelsPerArea, revealStage: true); return
         }
         if let completedQuest { showQuest(completedQuest); return }
@@ -1506,7 +1505,7 @@ final class FestivalScene: SKScene {
     private func clearFinishedAttempt() {
         gameRoot.childNode(withName: "result")?.removeFromParent()
         finished = false; won = false; hasStartedPuzzle = false
-        hostStageAdvanced = false; newlyCompletedProjectArea = nil
+        milestoneVisitTitle = nil; newlyCompletedProjectArea = nil
         completedQuest = nil; residentMilestone = nil
     }
 
@@ -1590,8 +1589,13 @@ final class FestivalScene: SKScene {
         let result = board.place(kind, at: cell)
         let rescued = puzzleGoal.remaining.intersection(result.matched.union(result.dropped))
         let completingObjective = !puzzleGoal.remaining.isEmpty && rescued == puzzleGoal.remaining
-        for (index, target) in rescued.sorted(by: { $0.row == $1.row ? $0.column < $1.column : $0.row < $1.row }).prefix(8).enumerated() {
-            rescueEffect(at: point(target), order: index, completing: completingObjective)
+        let orderedRescues = rescued.sorted { $0.row == $1.row ? $0.column < $1.column : $0.row < $1.row }
+        let lastLantern = completingObjective && puzzleGoal.kind == .lanterns && dailyPuzzle == nil && !challengeMode
+            ? orderedRescues.last : nil
+        if lastLantern == nil {
+            for (index, target) in orderedRescues.prefix(8).enumerated() {
+                rescueEffect(at: point(target), order: index, completing: completingObjective)
+            }
         }
         puzzleGoal.collect(result.matched.union(result.dropped))
         if !rescued.isEmpty && !puzzleGoal.completed(on: board) { showTargetFeedback() }
@@ -1647,7 +1651,7 @@ final class FestivalScene: SKScene {
         if result.matched.isEmpty && result.dropped.isEmpty && !cracked {
             stickFeedback(on: shot, quiet: quiet)
         }
-        if puzzleGoal.completed(on: board) { finish(success: true); return }
+        if puzzleGoal.completed(on: board) { finish(success: true, lastLantern: lastLantern.map { point($0) }); return }
         let newOffset = min(240, activeLevel.ceilingOffset(after: shotsFired, seed: pressureSeed, balanceVersion: pressureBalanceVersion) + Double(timedPressure.drops) * activeLevel.timedCeilingStep)
         if newOffset > ceilingOffset {
             ceilingOffset = newOffset
@@ -1661,12 +1665,12 @@ final class FestivalScene: SKScene {
         saveCheckpoint()
     }
 
-    private func finish(success: Bool) {
+    private func finish(success: Bool, lastLantern: CGPoint? = nil) {
         guard !finished else { return }
         let previousBest = progress.bestScore(level)
         var newChallengeRibbon = false
         residentMilestone = nil
-        hostStageAdvanced = false
+        milestoneVisitTitle = nil
         newlyCompletedProjectArea = nil
         if success && !challengeMode && progress.stars(level) == 0, let stop = activeLevel.residentMilestone {
             let area = level / LevelCatalog.levelsPerArea
@@ -1713,7 +1717,7 @@ final class FestivalScene: SKScene {
                                                    stars: PuzzleRating.stars(shotsRemaining: shots, budget: attemptShotBudget))
             if !challengeMode, let project = progress.festivalProject(area: level / LevelCatalog.levelsPerArea),
                project.stage > (previousProject?.stage ?? 0) {
-                hostStageAdvanced = (0...2).contains(project.project.area) && !project.complete
+                milestoneVisitTitle = project.complete ? nil : project.project.milestoneVisitTitle
                 let name = FestivalHost.all.first { $0.area == project.project.area }?.name ?? FestivalNeighbor.all.first { $0.area == project.project.area }?.name ?? "Your neighbor"
                 residentMilestone = "\(name): \(project.cleared) levels cleared! " + project.project.story(stage: project.stage)
             }
@@ -1741,7 +1745,7 @@ final class FestivalScene: SKScene {
                 gameRoot.childNode(withName: "companion-\(index)")?.run(.sequence([.rotate(byAngle: 0.08, duration: 0.15), .rotate(byAngle: -0.08, duration: 0.15)]))
             }
         }
-        showPuzzleResult(success: success, newBest: success && !challengeMode && score > previousBest, newChallengeRibbon: newChallengeRibbon)
+        showPuzzleResult(success: success, newBest: success && !challengeMode && score > previousBest, newChallengeRibbon: newChallengeRibbon, lastLantern: lastLantern)
         shotsLabel.text = "\(shots)"
         refreshQuestBadge()
         profiles.persistActive()
@@ -1752,11 +1756,6 @@ private extension FestivalScene {
     internal func interactionNames(at location: CGPoint) -> [String] {
         let parent = levelMenu ?? gameRoot
         let point = convert(location, to: parent)
-        // The upper row belongs exclusively to profiles, even inside the Play card.
-        if menuKind == "title", let card = parent.childNode(withName: "start-continue"),
-           card.frame.contains(point), point.y >= card.position.y + 34 {
-            return ["welcome-player"]
-        }
         let hits = parent.nodes(at: point)
         let names = hits.flatMap { node -> [String] in
             var result: [String] = []; var current: SKNode? = node
@@ -1921,7 +1920,7 @@ private extension FestivalScene {
             progress.adventure.acknowledgeReward(quest)
             profiles.persistActive()
         }
-        if menuKind != "quest-detail" { questReturnMenu = menuKind }
+        if menuKind != "quest-detail" && menuKind != "level-briefing" { questReturnMenu = menuKind }
         selectedQuest = quest; questArea = quest.area; menuKind = "quest-detail"
         let overlay = makeMenu(background: LevelCatalog.areas[quest.area].background)
         let heading = panel(width: 342, height: 84, point: CGPoint(x: 195, y: 736), parent: overlay)
@@ -2117,8 +2116,9 @@ private extension FestivalScene {
         label(progress.adventure.wheelPrizes.count == 2 ? "All keepsakes collected • booster prizes" : "Mostly boosters • keepsakes too", size: 13, point: CGPoint(x: 195, y: 260), parent: overlay)
         label("and for each completed side quest.", size: 14, point: CGPoint(x: 195, y: 219), parent: overlay)
         label("Saved boosters: \(progress.adventure.rainbowGifts) rainbow • \(progress.adventure.bombGifts) bomb", size: 13, point: CGPoint(x: 195, y: 196), parent: overlay)
-        menuButton("Spin", name: "wheel-spin", point: CGPoint(x: 195, y: 158), parent: overlay, height: 44)
-        overlay.childNode(withName: "wheel-spin")?.alpha = progress.adventure.availableSpins > 0 ? 1 : 0.4
+        if progress.adventure.availableSpins > 0 {
+            menuButton("Spin", name: "wheel-spin", point: CGPoint(x: 195, y: 158), parent: overlay, height: 44)
+        }
         menuButton("Back to festival", name: "quest-back", point: CGPoint(x: 195, y: 92), parent: overlay, height: 44)
     }
 
@@ -2166,7 +2166,10 @@ private extension FestivalScene {
     }
 
     internal func dismissCelebrationEffects() {
-        for name in ["victory-confetti", "rescue-flight", "area-celebration", "reward-delivery"] { gameRoot.enumerateChildNodes(withName: "//" + name) { node, _ in node.removeFromParent() } }
+        for name in ["victory-confetti", "rescue-flight", "last-lantern-flight", "area-celebration", "reward-delivery"] { gameRoot.enumerateChildNodes(withName: "//" + name) { node, _ in node.removeFromParent() } }
+        if let window = gameRoot.childNode(withName: "//rescue-window") {
+            window.removeAllActions(); window.alpha = 1
+        }
         levelMenu?.enumerateChildNodes(withName: "//unlock-confetti") { node, _ in node.removeFromParent() }
         levelMenu?.enumerateChildNodes(withName: "//reward-delivery") { node, _ in node.removeFromParent() }
         gameRoot.enumerateChildNodes(withName: "//result-star-*") { node, _ in node.removeAllActions(); node.setScale(1) }
@@ -2215,18 +2218,18 @@ private extension FestivalScene {
         deliverRewardArtwork(icon, on: overlay, to: CGPoint(x: 195, y: 299))
         paragraph(prize == .rainbow || prize == .bomb ? "Saved to your booster supply. Use it from the bottom controls during a puzzle." : (prize == .lanternColors ? "Saved to your garden collection. Place it in Garden under Festival." : "Saved to your collection. Open Festival, then Friends and Pins."), y: 400, parent: overlay)
         label("\(progress.adventure.rainbowGifts) extra rainbow • \(progress.adventure.bombGifts) extra bomb", size: 15, point: CGPoint(x: 195, y: 299), parent: overlay)
-        menuButton("Back to the wheel", name: "wheel-return", point: CGPoint(x: 195, y: 185), parent: overlay, height: 48)
-        menuButton("Back to festival", name: "quest-back", point: CGPoint(x: 195, y: 115), parent: overlay, height: 48)
+        let anotherSpin = progress.adventure.availableSpins > 0
+        menuButton(anotherSpin ? "Back to the wheel" : "Back to festival", name: anotherSpin ? "wheel-return" : "quest-back", point: CGPoint(x: 195, y: 115), parent: overlay, height: 48)
     }
 
     internal func showGameMenu() {
         menuKind = "game-menu"; returnMenu = "game"
         let overlay = makeMenu(background: activeLevel.background)
-        panel(width: 330, height: 424, point: CGPoint(x: 195, y: 450), parent: overlay)
-        label("Game paused", size: 28, point: CGPoint(x: 195, y: 624), parent: overlay)
+        panel(width: 330, height: 430, point: CGPoint(x: 195, y: 440), parent: overlay)
+        label("Paused", size: 28, point: CGPoint(x: 195, y: 600), parent: overlay)
         let goalProgress = currentFestivalEvent?.progressText(goal: puzzleGoal, bubblesLeft: board.bubbles.count) ?? puzzleGoal.progressText
-        let goalRow = SKShapeNode(rectOf: CGSize(width: 294, height: 28), cornerRadius: 4)
-        goalRow.name = "pause-objective"; goalRow.position = CGPoint(x: 195, y: 582)
+        let goalRow = SKShapeNode(rectOf: CGSize(width: 294, height: 44), cornerRadius: 4)
+        goalRow.name = "pause-objective"; goalRow.position = CGPoint(x: 195, y: 548)
         goalRow.fillColor = .clear; goalRow.strokeColor = .clear; overlay.addChild(goalRow)
         label((dailyPuzzle == nil ? "Level \(level + 1)" : "Daily puzzle") + " • " + goalProgress, size: 12, point: CGPoint(x: -12, y: -4), parent: goalRow)
         if let goal = goalRow.children.last as? SKLabelNode {
@@ -2234,13 +2237,11 @@ private extension FestivalScene {
         }
         let info = questIcon("info.circle", size: 19, color: .white)
         info.position = CGPoint(x: 134, y: 0); goalRow.addChild(info)
-        menuButton("Keep playing", name: "game-resume", point: CGPoint(x: 195, y: 508), parent: overlay, width: 284, height: 56)
+        menuButton("Resume puzzle", name: "game-resume", point: CGPoint(x: 195, y: 464), parent: overlay, width: 284, height: 56)
         let musicPlaying = progress.enabled(.music) && progress.musicVolume > 0
-        menuButton(musicPlaying ? "Mute music" : "Unmute", name: "game-music", point: CGPoint(x: 120, y: 434), parent: overlay, width: 134, height: 48)
-        menuButton("Settings", name: "settings", point: CGPoint(x: 270, y: 434), parent: overlay, width: 134, height: 48)
-        menuButton("Restart puzzle", name: "game-restart", point: CGPoint(x: 195, y: 362), parent: overlay, width: 284, height: 48)
-        menuButton("Levels", name: "game-map", point: CGPoint(x: 120, y: 290), parent: overlay, width: 134, height: 48)
-        menuButton("Main menu", name: "home", point: CGPoint(x: 270, y: 290), parent: overlay, width: 134, height: 48)
+        menuButton(musicPlaying ? "Mute music" : "Unmute", name: "game-music", point: CGPoint(x: 120, y: 379), parent: overlay, width: 134, height: 48)
+        menuButton("Settings", name: "settings", point: CGPoint(x: 270, y: 379), parent: overlay, width: 134, height: 48)
+        menuButton("Save & leave", name: "game-map", point: CGPoint(x: 195, y: 285), parent: overlay, width: 284, height: 48)
     }
 
     func showRetryPrompt() {
@@ -2307,8 +2308,8 @@ private extension FestivalScene {
     }
 
     func saveCheckpoint() {
-        // A blocked selection must not save the previous board as the selected level.
-        guard generatedLevel?.index == level, playingChallenge == challengeMode, playingDailyKey == dailyPuzzle?.day else { return }
+        // A menu already saved the board on entry. Browsing must not overwrite a newer checkpoint.
+        guard levelMenu == nil, generatedLevel?.index == level, playingChallenge == challengeMode, playingDailyKey == dailyPuzzle?.day else { return }
         // Finish an already committed shot before pausing or leaving the puzzle.
         if let shot = projectile, let flight = pendingFlight {
             shot.removeAllActions()
@@ -2777,7 +2778,7 @@ private extension FestivalScene {
         banner.run(.sequence([.wait(forDuration: 0.9), .fadeOut(withDuration: 0.2), .removeFromParent()]))
     }
 
-    func showPuzzleResult(success: Bool, newBest: Bool, newChallengeRibbon: Bool) {
+    func showPuzzleResult(success: Bool, newBest: Bool, newChallengeRibbon: Bool, lastLantern: CGPoint? = nil) {
         let quiet = UIAccessibility.isReduceMotionEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled
         let area = level / LevelCatalog.levelsPerArea
         let project = progress.festivalProject(area: area)
@@ -2787,7 +2788,7 @@ private extension FestivalScene {
         var countdownOnly = false
         if !success { feature = nil }
         else if dailyPuzzle != nil { feature = earnedDailyReward ? "Rainbow added to your saved boosters" : "Today's reward is already collected" }
-        else if hostStageAdvanced { feature = residentMilestone }
+        else if milestoneVisitTitle != nil { feature = residentMilestone }
         else if let quest = completedQuest { feature = quest.title + " • " + quest.rewardSummary }
         else if newlyCompletedProjectArea != nil { feature = "Festival open! Rainbow and Bomb added." }
         else if let residentMilestone { feature = residentMilestone }
@@ -2801,7 +2802,7 @@ private extension FestivalScene {
         else if earnedMedals.contains(.bankArtist) { feature = "Medal earned • Three bank matches" }
         else { countdownOnly = true; feature = project?.nearbyMilestone }
         let optionalVisit = success && dailyPuzzle == nil && !challengeMode && level + 1 < LevelCatalog.levelCount &&
-            (hostStageAdvanced || completedQuest != nil || newlyCompletedProjectArea != nil || progress.pendingBuddy != nil)
+            (milestoneVisitTitle != nil || completedQuest != nil || newlyCompletedProjectArea != nil || progress.pendingBuddy != nil)
         let height: CGFloat = (feature != nil ? 402 : 316) + (optionalVisit ? 68 : 0)
         let top = height / 2
         let card = SKShapeNode(rectOf: CGSize(width: 344, height: height), cornerRadius: 28)
@@ -2823,9 +2824,20 @@ private extension FestivalScene {
             if puzzleGoal.kind != .clear {
                 objective.position.x = 12
                 objective.preferredMaxLayoutWidth = 258
-                let object = rescueObject(kind: puzzleGoal.kind)
-                object.name = "result-objective-icon"; object.position = CGPoint(x: -142, y: objective.position.y)
-                card.addChild(object)
+                if let lastLantern, let project,
+                   let building = FestivalProjectArtwork.node(style: project.project.displayStyle, stage: 2,
+                                                             fitting: CGSize(width: 64, height: 46)) {
+                    objective.position.x = 33
+                    objective.preferredMaxLayoutWidth = 244
+                    building.name = "result-objective-icon"
+                    building.position = CGPoint(x: -127, y: objective.position.y - building.size.height / 2)
+                    card.addChild(building)
+                    lightRescueWindow(in: building, from: lastLantern, on: card, quiet: quiet)
+                } else {
+                    let object = rescueObject(kind: puzzleGoal.kind)
+                    object.name = "result-objective-icon"; object.position = CGPoint(x: -142, y: objective.position.y)
+                    card.addChild(object)
+                }
             }
             let stars = PuzzleRating.stars(shotsRemaining: shots, budget: attemptShotBudget)
             for index in 0..<PuzzleRating.maximumStars {
@@ -2850,7 +2862,7 @@ private extension FestivalScene {
                 let highlight = panel(width: 302, height: 64, point: CGPoint(x: 0, y: top - 261), parent: card)
                 highlight.fillColor = FestivalStyle.ink
                 highlight.name = countdownOnly ? "result-milestone" : "result-earned"
-                let hasHost = hostStageAdvanced || (residentMilestone != nil && completedQuest == nil && newlyCompletedProjectArea == nil)
+                let hasHost = milestoneVisitTitle != nil || (residentMilestone != nil && completedQuest == nil && newlyCompletedProjectArea == nil)
                 let resident = FestivalHost.all.first { $0.area == area }
                 let neighbor = FestivalNeighbor.all.first { $0.area == area }
                 let portrait = hasHost ? resident.map { atlasTexture("festival-hosts", index: $0.portraitIndex) } ?? neighbor.map { neighborTexture($0) } : nil
@@ -2885,18 +2897,18 @@ private extension FestivalScene {
             let words = feedbackText(tip, size: 15, at: .zero, parent: card)
             words.name = "result-detail"; words.numberOfLines = 3
         }
+        let lossLives = !success && dailyPuzzle == nil ? progress.lives(for: level, challenge: challengeMode) : nil
         let next: String
         if dailyPuzzle != nil { next = success ? "Daily puzzle" : "Try again" }
-        else if !success { next = progress.lives(for: level, challenge: challengeMode).available > 0 ? "Try again" : "Wait for a try" }
-        else if hostStageAdvanced { next = "Visit now" }
+        else if let lossLives { next = lossLives.available > 0 ? "Try again" : "Back to levels" }
+        else if let milestoneVisitTitle { next = milestoneVisitTitle }
         else if let completedQuest { next = completedQuest.id == "pinwheels" ? "Claim pinwheel decoration" : "Collect reward" }
         else if newlyCompletedProjectArea != nil { next = "See the celebration!" }
         else if let buddy = progress.pendingBuddy { next = "Meet " + buddy.name }
         else if challengeMode { next = "Levels" }
         else if level == LevelCatalog.levelCount - 1 { next = "Celebrate!" }
         else { next = "Next level" }
-        if !success && dailyPuzzle == nil {
-            let state = progress.lives(for: level, challenge: challengeMode)
+        if let state = lossLives {
             let tries = feedbackText("\(state.available)/5 tries" + (state.available < 5 ? " • +1 in " + state.countdown(at: Date()) : ""), size: 15, at: CGPoint(x: 0, y: -59), parent: card)
             tries.name = "result-tries"
         }
@@ -2909,6 +2921,7 @@ private extension FestivalScene {
                        parent: card, width: 284, height: 56)
         }
         menuButton(next, name: "result-next", point: CGPoint(x: 0, y: 42 - top), parent: card, width: optionalVisit ? 228 : 284, height: optionalVisit ? 44 : 52)
+        if let lossLives { card.childNode(withName: "result-next")?.userData?["returnsToLevels"] = lossLives.available == 0 }
         if success {
             for bubble in nodes.values { bubble.run(.fadeAlpha(to: 0.25, duration: quiet ? 0 : 0.25)) }
             let confetti = SKNode(); confetti.name = "victory-confetti"; confetti.zPosition = 22; gameRoot.addChild(confetti)
@@ -2963,6 +2976,31 @@ private extension FestivalScene {
         return object
     }
 
+    private func lightRescueWindow(in building: SKSpriteNode, from origin: CGPoint, on card: SKNode, quiet: Bool) {
+        let window = SKShapeNode(rectOf: CGSize(width: 8, height: 10), cornerRadius: 2)
+        window.name = "rescue-window"
+        window.position = CGPoint(x: 0, y: building.size.height * 0.42)
+        window.fillColor = .systemYellow
+        window.strokeColor = FestivalStyle.brass
+        window.glowWidth = 2
+        building.addChild(window)
+        guard !quiet else { return }
+        window.alpha = 0
+        let lantern = rescueObject(kind: .lanterns)
+        lantern.name = "last-lantern-flight"
+        lantern.zPosition = 2
+        let start = card.convert(origin, from: gameRoot)
+        let end = card.convert(CGPoint.zero, from: window)
+        lantern.position = start
+        card.addChild(lantern)
+        let path = CGMutablePath()
+        path.move(to: start)
+        path.addQuadCurve(to: end, control: CGPoint(x: end.x, y: max(start.y, end.y) + 24))
+        lantern.run(.sequence([.group([.follow(path, asOffset: false, orientToPath: false, duration: 0.48),
+                                        .scale(to: 0.45, duration: 0.48)]), .removeFromParent()]))
+        window.run(.sequence([.wait(forDuration: 0.48), .fadeIn(withDuration: 0.12)]))
+    }
+
     func rescueEffect(at location: CGPoint, order: Int = 0, completing: Bool = false) {
         let icon = rescueObject(kind: puzzleGoal.kind)
         icon.name = "rescue-flight"; icon.position = location; icon.zPosition = 24; icon.setScale(1.3); gameRoot.addChild(icon)
@@ -2995,6 +3033,24 @@ private extension FestivalScene {
     }
 
     @discardableResult
+    private func lastReplayPage(in area: Int) -> Int {
+        max(0, progress.replayLevels(area: area, filter: replayFilter).count - 1) / replaysPerPage
+    }
+
+    private func turnAlbumPage(by step: Int) {
+        if albumTab == "replay", step < 0, albumPage == 0, albumArea > 0 {
+            albumArea -= 1
+            albumPage = lastReplayPage(in: albumArea)
+        } else if albumTab == "replay", step > 0, albumPage == lastReplayPage(in: albumArea),
+                  albumArea < progress.unlockedLevel / LevelCatalog.levelsPerArea {
+            albumArea += 1
+            albumPage = 0
+        } else {
+            albumPage += step
+        }
+        showAlbum()
+    }
+
     func showAlbum() {
         menuKind = "album"
         albumArea = min(LevelCatalog.areas.count - 1, max(0, albumArea))
@@ -3002,6 +3058,7 @@ private extension FestivalScene {
         let overlay = makeMenu(background: LevelCatalog.areas[mapArea].background)
         panel(width: 350, height: 666, point: CGPoint(x: 195, y: 451), parent: overlay)
         label("Festival Album", size: 29, point: CGPoint(x: 195, y: 742), parent: overlay)
+        var lastAlbumPage = 0
         if albumTab == "souvenirs" {
             label("Finish courtyards. Collect keepsakes.", size: 15, point: CGPoint(x: 195, y: 649), parent: overlay)
             let souvenirHelpY = min(CGFloat(380), 520 - CGFloat((LevelCatalog.areas.count - 1) / 5) * 94)
@@ -3042,7 +3099,8 @@ private extension FestivalScene {
             var cast: [(String, SKTexture, Bool)] = Companion.all.map { ($0.name, companionTexture($0, frame: 0), progress.unlocked($0)) }
             cast += FestivalHost.all.map { ($0.name, atlasTexture("festival-hosts", index: $0.portraitIndex), progress.hasMet($0)) }
             cast += FestivalNeighbor.all.filter { (5..<LevelCatalog.areas.count).contains($0.area) }.map { ($0.name, neighborTexture($0), progress.hasMet($0)) }
-            albumPage = min(max(0, (cast.count - 1) / 6), max(0, albumPage))
+            lastAlbumPage = max(0, (cast.count - 1) / 6)
+            albumPage = min(lastAlbumPage, max(0, albumPage))
             for (local, entry) in cast.dropFirst(albumPage * 6).prefix(6).enumerated() {
                 let tile = panel(width: 140, height: 132, point: CGPoint(x: local % 2 == 0 ? 111 : 279, y: 574 - CGFloat(local / 2) * 151), parent: overlay)
                 let portrait = SKSpriteNode(texture: entry.1, size: CGSize(width: 88, height: 88))
@@ -3060,15 +3118,26 @@ private extension FestivalScene {
                 (overlay.childNode(withName: name) as? SKShapeNode)?.strokeColor = filter == replayFilter ? .systemYellow : .white
             }
             let levels = progress.replayLevels(area: albumArea, filter: replayFilter)
-            for (row, index) in levels.enumerated() {
+            lastAlbumPage = max(0, levels.count - 1) / replaysPerPage
+            albumPage = min(lastAlbumPage, max(0, albumPage))
+            for (row, index) in levels.dropFirst(albumPage * replaysPerPage).prefix(replaysPerPage).enumerated() {
                 let stars = progress.stars(index), medals = progress.medals(for: index).count
-                menuButton("\(index + 1) • \(stars)/5★ • \(medals)/3 medals", name: "level-\(index)", point: CGPoint(x: row % 2 == 0 ? 103 : 287, y: 552 - CGFloat(row / 2) * 38), parent: overlay, width: 172, height: 34)
+                menuButton("Level \(index + 1)\n\(stars)/5 \u{2605} \u{2022} \(medals)/3 medals",
+                           name: "level-\(index)", point: CGPoint(x: row % 2 == 0 ? 111 : 279, y: 542 - CGFloat(row / 2) * 73),
+                           parent: overlay, width: 156, height: 60)
+            }
+            if lastAlbumPage > 0 {
+                label("Page \(albumPage + 1) of \(lastAlbumPage + 1)", size: 14, point: CGPoint(x: 195, y: 191), parent: overlay)
             }
             if levels.isEmpty { label("All caught up in this area!", size: 19, point: CGPoint(x: 195, y: 434), parent: overlay) }
         }
         if albumTab != "souvenirs" {
-            menuButton("Previous", name: "album-prev", point: CGPoint(x: 105, y: 129), parent: overlay, width: 152, height: 44)
-            menuButton("Next", name: "album-next", point: CGPoint(x: 285, y: 129), parent: overlay, width: 152, height: 44)
+            if albumPage > 0 || (albumTab == "replay" && albumArea > 0) {
+                menuButton("Previous", name: "album-prev", point: CGPoint(x: 105, y: 136), parent: overlay, width: 152, height: 44)
+            }
+            if albumPage < lastAlbumPage || (albumTab == "replay" && albumArea < progress.unlockedLevel / LevelCatalog.levelsPerArea) {
+                menuButton("Next", name: "album-next", point: CGPoint(x: 285, y: 136), parent: overlay, width: 152, height: 44)
+            }
         }
         menuButton("Back to festival", name: "album-back", point: CGPoint(x: 195, y: 65), parent: overlay, height: 44)
     }
@@ -3120,11 +3189,15 @@ private extension FestivalScene {
 
     func showPlayResults() {
         menuKind = "play-results"
+        let lastArea = progress.unlockedLevel / LevelCatalog.levelsPerArea
+        resultsArea = min(max(0, resultsArea), lastArea)
         let overlay = makeMenu(background: LevelCatalog.areas[resultsArea].background)
         panel(width: 346, height: 606, point: CGPoint(x: 195, y: 455), parent: overlay)
         label("Play history", size: 28, point: CGPoint(x: 195, y: 719), parent: overlay)
         label("\(profiles.active.name) • Area \(resultsArea + 1)", size: 17, point: CGPoint(x: 195, y: 684), parent: overlay)
-        label("Level     Attempts     Wins*     Saved*", size: 14, point: CGPoint(x: 195, y: 644), parent: overlay)
+        if let name = overlay.children.last as? SKLabelNode { fitLabel(name, width: 314) }
+        let columns: [(String, CGFloat)] = [("Level", 55), ("Attempts", 137), ("Wins*", 219), ("Saved*", 311)]
+        for (heading, x) in columns { label(heading, size: 14, point: CGPoint(x: x, y: 644), parent: overlay) }
         for local in 0..<LevelCatalog.levelsPerArea {
             let index = resultsArea * LevelCatalog.levelsPerArea + local
             let result = progress.levelResults(index)
@@ -3139,8 +3212,12 @@ private extension FestivalScene {
         label(summary.runs == 0 ? "Play a few puzzles to see your results" : "\(summary.runs) finished runs • \(summary.winPercent)% wins • \(summary.averageSaved) shots saved/win", size: 11, point: CGPoint(x: 195, y: 225), parent: overlay)
         label(String(format: "Boosters per run: %.1f • %d levels played", summary.boostersPerRun, summary.playedLevels), size: 11, point: CGPoint(x: 195, y: 203), parent: overlay)
         label("*Current balance • On this device only", size: 11, point: CGPoint(x: 195, y: 181), parent: overlay)
-        menuButton("Previous", name: "results-prev", point: CGPoint(x: 105, y: 128), parent: overlay, width: 156, height: 44)
-        menuButton("Next", name: "results-next", point: CGPoint(x: 285, y: 128), parent: overlay, width: 156, height: 44)
+        if resultsArea > 0 {
+            menuButton("Previous", name: "results-prev", point: CGPoint(x: 105, y: 136), parent: overlay, width: 156, height: 44)
+        }
+        if resultsArea < lastArea {
+            menuButton("Next", name: "results-next", point: CGPoint(x: 285, y: 136), parent: overlay, width: 156, height: 44)
+        }
         menuButton("Settings", name: "results-back", point: CGPoint(x: 195, y: 65), parent: overlay, height: 44)
     }
 
@@ -3357,7 +3434,10 @@ private extension FestivalScene {
     }
 
     private func showLevelBriefing(restoring: Bool, mastery: ChallengeMedal? = nil) {
-        briefingOrigin = menuKind == "levels" ? "levels" : ["quest-detail", "challenge"].contains(menuKind) ? "festival-hub" : "title"
+        switch menuKind {
+        case "album", "levels", "festival-project", "quest-detail", "challenge": briefingOrigin = menuKind
+        default: briefingOrigin = "levels"
+        }
         briefingRestores = restoring
         let saved = restoring ? attemptCheckpoint : nil
         let definition = dailyPuzzle?.definition ?? LevelCatalog.level(level)
@@ -3383,10 +3463,6 @@ private extension FestivalScene {
             briefingObstacles.append("armor")
             if event == nil { mechanicNotes.append("Ice rings need two matches.") }
         }
-        if !previewBoard.blockers.isEmpty && !progress.hasLearnedObstacle("wood") {
-            briefingObstacles.append("wood")
-            if event == nil { mechanicNotes.append("Drop or bomb wooden blocks.") }
-        }
         if event == nil && definition.isPrecision && !progress.hasLearnedObstacle("precision") {
             briefingObstacles.append("precision")
             mechanicNotes.append("Fewer shots: plan each match.")
@@ -3401,6 +3477,11 @@ private extension FestivalScene {
         else if goal.kind == .charms { mission = "Collect \(quantity) \(noun)" }
         else { mission = "Clear \(quantity) \(noun)" }
 
+        // Older saves could mark "wood" after only seeing the parade's bank-shot tip.
+        if !previewBoard.blockers.isEmpty && !progress.hasLearnedObstacle("wood-removal") {
+            briefingObstacles.append("wood-removal")
+            mechanicNotes.append("Pop the bubbles holding up wooden blocks or use a Bomb.")
+        }
         if let event {
             let lesson = "festival-event-\(level)"
             if !progress.hasLearnedObstacle(lesson) {
@@ -3435,7 +3516,10 @@ private extension FestivalScene {
         card.name = "level-briefing-card"
         let title = dailyPuzzle != nil ? "Daily puzzle" : challengeMode ? "Challenge • Level \(level + 1)" :
             mastery == nil ? "Level \(level + 1)" : "Replay level \(level + 1)"
-        label(title, size: 25, point: CGPoint(x: 195, y: top - 39), parent: overlay)
+        let signature = dailyPuzzle == nil && !challengeMode && (saved == nil || (saved?.balanceVersion ?? 0) >= 9)
+            ? SignaturePuzzle.forLevel(level) : nil
+        let heading = signature.map { title + " \u{2022} " + $0.title } ?? title
+        label(heading, size: 25, point: CGPoint(x: 195, y: top - 39), parent: overlay)
         if let titleLabel = overlay.children.last as? SKLabelNode { fitLabel(titleLabel, width: 306) }
         let artCenter = CGPoint(x: 195, y: top - 59 - artHeight / 2)
         if let storyArt {
@@ -3466,7 +3550,16 @@ private extension FestivalScene {
             warning.fontColor = FestivalStyle.cream
         }
         menuButton(warnedSave == nil ? "Play" : "Replace & play", name: "briefing-play", point: CGPoint(x: 195, y: bottom + 114), parent: overlay, height: 54)
-        menuButton(warnedSave != nil ? "Keep saved puzzle" : dailyPuzzle != nil ? "Back to daily puzzle" : briefingOrigin == "levels" ? "Back to levels" : briefingOrigin == "festival-hub" ? "Back to festival" : "Main menu", name: "briefing-back", point: CGPoint(x: 195, y: bottom + 46), parent: overlay, height: 44)
+        let backTitle: String
+        switch briefingOrigin {
+        case "album": backTitle = "Back to album"
+        case "festival-project": backTitle = "Back to festival progress"
+        case "quest-detail": backTitle = "Back to quest"
+        case "challenge": backTitle = "Back to challenge"
+        default: backTitle = "Back to levels"
+        }
+        menuButton(warnedSave != nil ? "Keep saved puzzle" : dailyPuzzle != nil ? "Back to daily puzzle" : backTitle,
+                   name: "briefing-back", point: CGPoint(x: 195, y: bottom + 46), parent: overlay, height: 44)
     }
 
     func beginSelectedLevel(confirmed: Bool = false) {
@@ -3606,13 +3699,14 @@ private extension FestivalScene {
         let overlay = makeMenu(background: LevelCatalog.areas[level / LevelCatalog.levelsPerArea].background)
         panel(width: 342, height: 420, point: CGPoint(x: 195, y: 465), parent: overlay)
         label("Settings", size: 31, point: CGPoint(x: 195, y: 623), parent: overlay)
-        let categories = [("Sound & vibration", "sound-levels"), ("Controls & display", "control-settings"), ("How to play", "tutorial"), ("Play history", "play-results"), ("Player profiles", "players")]
-        // Profile switching belongs at Home. Preserve the paused player's board.
         let paused = returnMenu == "game-menu"
-        for (index, item) in categories.prefix(paused ? 4 : 5).enumerated() {
-            menuButton(item.0, name: item.1, point: CGPoint(x: 195, y: 560 - CGFloat(index) * (paused ? 84 : 67)), parent: overlay, height: 48)
+        var categories = [("Sound & vibration", "sound-levels"), ("Controls & display", "control-settings"),
+                          ("How to play", "tutorial"), ("Play history", "play-results")]
+        if paused { categories.append(("Restart puzzle", "game-restart")) }
+        for (index, item) in categories.enumerated() {
+            menuButton(item.0, name: item.1, point: CGPoint(x: 195, y: 560 - CGFloat(index) * (paused ? 67 : 84)), parent: overlay, height: 48)
         }
-        menuButton(returnMenu == "game-menu" ? "Back to puzzle menu" : "Main menu", name: returnMenu == "game-menu" ? "back" : "home", point: CGPoint(x: 195, y: 176), parent: overlay, width: 270, height: 50)
+        menuButton(returnMenu == "game-menu" ? "Back to pause" : "Welcome", name: returnMenu == "game-menu" ? "back" : "home", point: CGPoint(x: 195, y: 176), parent: overlay, width: 270, height: 50)
     }
 
     func showControlSettings() {
@@ -3659,8 +3753,10 @@ private extension FestivalScene {
             paragraph(bodies[tutorialPage], y: 410, parent: overlay)
         }
         label("\(tutorialPage + 1)/4", size: 16, point: CGPoint(x: 195, y: 286), parent: overlay)
-        menuButton(tutorialPage == 3 ? "Ready to play" : "Next", name: "tutorial-next", point: CGPoint(x: 195, y: 181), parent: overlay)
-        menuButton("Skip", name: "tutorial-skip", point: CGPoint(x: 195, y: 109), parent: overlay, width: 132)
+        menuButton(tutorialPage == 3 ? (tutorialFromSettings ? "Done" : "Ready to play") : "Next", name: "tutorial-next", point: CGPoint(x: 195, y: 181), parent: overlay)
+        if tutorialPage < 3 {
+            menuButton(tutorialFromSettings ? "Done" : "Skip", name: "tutorial-skip", point: CGPoint(x: 195, y: 109), parent: overlay, width: 132)
+        }
     }
 
     func finishTutorial() {
@@ -3719,7 +3815,7 @@ private extension FestivalScene {
         panel(width: 342, height: 100, point: CGPoint(x: 195, y: 243), parent: overlay)
         paragraph("Your festival is alive! Visit the projects you built, meet your friends, and collect every mastery medal.", y: 247, parent: overlay)
         menuButton("Explore again", name: "start-adventure", point: CGPoint(x: 195, y: 145), parent: overlay)
-        menuButton("Main menu", name: "home", point: CGPoint(x: 195, y: 77), parent: overlay, width: 150)
+        menuButton("Welcome", name: "home", point: CGPoint(x: 195, y: 77), parent: overlay, width: 150)
         let fireworks = SKAction.sequence([.run { [weak self, weak overlay] in
             guard let self, let overlay else { return }
             let center = CGPoint(x: CGFloat.random(in: 70...320), y: CGFloat.random(in: 540...650))
@@ -3764,9 +3860,11 @@ private extension FestivalScene {
                 else { beginSelectedLevel(confirmed: true) }
             } else if incomingNames.contains("briefing-back") {
                 if dailyPuzzle != nil { showDailyPuzzle() }
-                else if briefingOrigin == "festival-hub" { showFestivalHub(area: questArea) }
-                else if briefingOrigin == "levels" { showLevelPage(area: level / LevelCatalog.levelsPerArea) }
-                else { showTitle() }
+                else if briefingOrigin == "quest-detail", let selectedQuest { showQuest(selectedQuest) }
+                else if briefingOrigin == "challenge" { showChallenge() }
+                else if briefingOrigin == "album" { showAlbum() }
+                else if briefingOrigin == "festival-project" { showFestivalProject(area: projectArea) }
+                else { showLevelPage(area: level / LevelCatalog.levelsPerArea) }
             }
             return
         }
@@ -3831,10 +3929,10 @@ private extension FestivalScene {
         }
         if names.contains("album-open") { albumTab = "souvenirs"; albumPage = 0; albumArea = mapArea; albumSelection = mapArea; showAlbum(); return }
         if names.contains("album-back") { showFestivalHub(area: mapArea); return }
-        if names.contains("album-prev") { if albumTab == "cast" { albumPage = max(0, albumPage - 1) } else { albumArea = max(0, albumArea - 1) }; showAlbum(); return }
-        if names.contains("album-next") { if albumTab == "cast" { albumPage += 1 } else { albumArea = min(LevelCatalog.areas.count - 1, albumArea + 1) }; showAlbum(); return }
+        if names.contains("album-prev") { turnAlbumPage(by: -1); return }
+        if names.contains("album-next") { turnAlbumPage(by: 1); return }
         if let tab = names.first(where: { $0.hasPrefix("album-tab-") }) { albumTab = String(tab.dropFirst(10)); albumPage = 0; showAlbum(); return }
-        if let value = names.first(where: { $0.hasPrefix("album-filter-") }), let filter = ReplayFilter(rawValue: String(value.dropFirst(13))) { replayFilter = filter; showAlbum(); return }
+        if let value = names.first(where: { $0.hasPrefix("album-filter-") }), let filter = ReplayFilter(rawValue: String(value.dropFirst(13))) { replayFilter = filter; albumPage = 0; showAlbum(); return }
         if let value = names.first(where: { $0.hasPrefix("album-souvenir-") }), let area = Int(value.dropFirst(15)) { albumSelection = area; showAlbum(); return }
         if names.contains("game-music"), menuKind == "game-menu" {
             if progress.enabled(.music) && progress.musicVolume > 0 { progress.toggle(.music) }
@@ -3848,18 +3946,22 @@ private extension FestivalScene {
             return
         }
         if names.contains("game-resume") { closeMenu(); return }
-        if names.contains("game-map") { mapArea = level / LevelCatalog.levelsPerArea; showLevels(); return }
+        if names.contains("game-map") {
+            if dailyPuzzle != nil { showDailyPuzzle() }
+            else { showLevelPage(area: level / LevelCatalog.levelsPerArea) }
+            return
+        }
         if names.contains("game-restart") { showRetryPrompt(); return }
         if menuKind == "map-buddies" {
             if names.contains("home") { showTitle(); return }
             if names.contains("map-buddies-close") { showFestivalHub(area: mapArea); return }
             if !names.contains("friends-page") && !names.contains("accessories") && !names.contains(where: { $0.hasPrefix("friend-") }) { return }
         }
-        if names.contains("play-results") { resultsArea = level / LevelCatalog.levelsPerArea; showPlayResults(); return }
+        if names.contains("play-results") { resultsArea = (returnMenu == "game-menu" ? level : progress.currentLevel) / LevelCatalog.levelsPerArea; showPlayResults(); return }
         if names.contains("results-back") { showSettings(); return }
         if names.contains("results-prev") { resultsArea = max(0, resultsArea - 1); showPlayResults(); return }
-        if names.contains("results-next") { resultsArea = min(LevelCatalog.areas.count - 1, resultsArea + 1); showPlayResults(); return }
-        if names.contains("players") || (menuKind == "title" && names.contains("welcome-player")) {
+        if names.contains("results-next") { resultsArea += 1; showPlayResults(); return }
+        if menuKind == "title", names.contains("profile-picker") {
             playersPage = (profiles.players.firstIndex { $0.id == profiles.active.id } ?? 0) / 4
             showPlayers(); return
         }
@@ -3924,18 +4026,15 @@ private extension FestivalScene {
         if names.contains("quest-back") { showFestivalHub(area: mapArea); return }
         if names.contains("open-wheel") { questArea = mapArea; showWheel(); return }
         if names.contains("wheel-spin") { spinWheel(); return }
-        if names.contains("title-visit") || names.contains("title-levels") {
-            mapArea = progress.currentLevel / LevelCatalog.levelsPerArea
-            if names.contains("title-levels") { showLevels() }
-            else { showFestivalHub(area: mapArea) }
+        if menuKind == "title", names.contains("start-continue") {
+            showLevelPage(area: progress.currentLevel / LevelCatalog.levelsPerArea)
             return
         }
-        if names.contains("start-continue") {
-            mapArea = progress.currentLevel / LevelCatalog.levelsPerArea
-            level = progress.currentLevel
-            if progress.checkpoint != nil { resumeSavedPuzzle() }
-            else { challengeMode = false; showLevelBriefing(restoring: false) }
-            return
+        if menuKind == "levels", names.contains("resume-challenge"), progress.checkpoint?.challenge == true {
+            resumeSavedPuzzle(); return
+        }
+        if menuKind == "festival-hub", names.contains("festival-levels") {
+            showLevelPage(area: mapArea); return
         }
         if names.contains("courtyard-greeting") {
             if let host = FestivalHost.all.first(where: { $0.area == mapArea }) { showHost(host) }
@@ -4057,7 +4156,9 @@ private extension FestivalScene {
         label("My festival garden", size: 28, point: CGPoint(x: 195, y: 671), parent: overlay)
         label("Choose a decoration, then tap a spot.", size: 14, point: CGPoint(x: 195, y: 633), parent: overlay)
         let available = progress.activities.availableDecorations(adventure: progress.adventure)
+        let occupied = (0..<6).contains { progress.activities.decoration(at: $0) != nil }
         if let selected = gardenSelection, !available.contains(selected) { gardenSelection = .blossoms }
+        if !occupied && gardenSelection == nil { gardenSelection = .blossoms }
         for slot in 0..<6 {
             let x = CGFloat(83 + slot % 3 * 112), y = CGFloat(551 - slot / 3 * 128)
             let spot = SKShapeNode(circleOfRadius: 38)
@@ -4073,8 +4174,16 @@ private extension FestivalScene {
             label(decoration?.title ?? "Empty spot", size: 10, point: CGPoint(x: x, y: y - 54), parent: overlay)
         }
         label("Selected: " + (gardenSelection?.title ?? "Remove decoration"), size: 16, point: CGPoint(x: 195, y: 314), parent: overlay)
-        menuButton("Next decoration", name: "garden-next", point: CGPoint(x: 134, y: 277), parent: overlay, width: 184, height: 46)
-        menuButton("Remove", name: "garden-clear", point: CGPoint(x: 288, y: 277), parent: overlay, width: 104, height: 46)
+        let canChoose = available.count > 1 || gardenSelection == nil
+        let canRemove = occupied && gardenSelection != nil
+        if canChoose {
+            menuButton("Next decoration", name: "garden-next", point: CGPoint(x: canRemove ? 134 : 195, y: 277),
+                       parent: overlay, width: 184, height: 46)
+        }
+        if canRemove {
+            menuButton("Remove", name: "garden-clear", point: CGPoint(x: canChoose ? 288 : 195, y: 277),
+                       parent: overlay, width: 104, height: 46)
+        }
         label("Earn more decorations from side quests.", size: 13, point: CGPoint(x: 195, y: 219), parent: overlay)
         label("Saved automatically for " + profiles.active.name, size: 11, point: CGPoint(x: 195, y: 183), parent: overlay)
         let gardenExit = gardenReturnHost.map { "Back to " + $0.name } ?? "Back to festival"
@@ -4335,8 +4444,11 @@ private extension FestivalScene {
         overlay.children.last?.name = "project-replay-caption"
         if let caption = overlay.children.last as? SKLabelNode { fitLabel(caption, width: 224) }
         let replay = projectMasteryLevel(status.project)
-        menuButton(replay == nil ? (status.cleared == 0 ? "Soon" : "Done") : "Replay", name: "project-mastery-play", point: CGPoint(x: 118, y: 0), parent: mastery, width: 84, height: 44)
-        mastery.childNode(withName: "project-mastery-play")?.alpha = replay == nil ? 0.45 : 1
+        if replay != nil {
+            menuButton("Replay", name: "project-mastery-play", point: CGPoint(x: 118, y: 0), parent: mastery, width: 84, height: 44)
+        } else {
+            label(status.cleared == 0 ? "Locked" : "Done", size: 15, point: CGPoint(x: 118, y: 0), parent: mastery)
+        }
         let canClaim = status.complete && !status.rewardCollected
         let canContinueCelebration = status.complete && status.rewardCollected && celebrating
         let title = canClaim ? "Collect Rainbow + Bomb" : canContinueCelebration ? "Continue journey" : "Back to festival"

@@ -25,8 +25,29 @@ final class CourtyardRefreshTests: XCTestCase {
                 let anchored = board.bubbles.keys.filter { $0.row == 0 }.reduce(into: Set<Cell>()) { $0.formUnion(board.connected(from: $1, matchingColor: false)) }
                 XCTAssertEqual(anchored, Set(board.bubbles.keys), "Floating bubble in level \(base.number), seed \(seed)")
                 XCTAssertTrue(generated.goal.isValid(on: board))
+                if FestivalEvent.forLevel(base.index) == nil {
+                    XCTAssertTrue(generated.goal.remaining.isDisjoint(with: generated.initialSpecials.keys), "Hidden special in level \(base.number), seed \(seed)")
+                }
             }
         }
+    }
+
+    func testRenReplaysTrimOldPaletteHistoryAndRestoreTheSameBoard() {
+        let suite = "PinwheelHistory-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let progress = GameProgress(defaults: defaults)
+        let key = "layoutHistory-34"
+        defaults.set(Array(repeating: "old", count: 500), forKey: key)
+        var seen = Set<String>()
+        for _ in 0..<40 {
+            let attempt = progress.freshLayout(for: 34)
+            let history = defaults.stringArray(forKey: key) ?? []
+            XCTAssertLessThanOrEqual(history.count, 12)
+            if let mark = history.last { seen.insert(mark) }
+            XCTAssertEqual(attempt.level.initialBubbles, LevelCatalog.level(34).randomized(seed: attempt.seed).initialBubbles)
+        }
+        XCTAssertGreaterThan(seen.count, 12)
     }
 
     func testFreshAttemptsDoNotRepeatRecentBoardsAndOldUnlocksSurvive() throws {
@@ -63,13 +84,13 @@ final class CourtyardRefreshTests: XCTestCase {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         scene.didMove(to: SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)))
         XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
-        scene.handleMenu(["title-levels"])
+        scene.handleMenu(["start-continue"])
         XCTAssertNotNil(scene.childNode(withName: "//level-grid"))
         XCTAssertNil(scene.childNode(withName: "//area-next"))
         XCTAssertNil(scene.childNode(withName: "//courtyard-resident"))
         scene.handleMenu(["level-0"]); scene.handleMenu(["briefing-play"])
         let before = try XCTUnwrap(profiles.makeProgress().checkpoint)
-        scene.handleMenu(["home"]); scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
+        scene.handleMenu(["home"]); scene.openCurrentPuzzleFromWelcome(); scene.handleMenu(["briefing-play"])
         let after = try XCTUnwrap(profiles.makeProgress().checkpoint)
         XCTAssertEqual(after.layoutSeed, before.layoutSeed)
         XCTAssertEqual(after.board?.bubbles, before.board?.bubbles)
@@ -86,10 +107,9 @@ final class CourtyardRefreshTests: XCTestCase {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 320, height: 568))
         view.presentScene(scene); defer { view.presentScene(nil) }
-        scene.handleMenu(["title-visit"])
+        scene.handleMenu(["start-continue"]); scene.handleMenu(["area-festival"])
         XCTAssertNil(scene.childNode(withName: "//continue-stop"))
-        scene.handleMenu(["home"])
-        scene.handleMenu(["title-levels"])
+        scene.handleMenu(["festival-levels"])
         let grid = try XCTUnwrap(scene.childNode(withName: "//level-grid"))
         for name in ["home", "area-festival"] {
             let button = try XCTUnwrap(scene.childNode(withName: "//" + name))

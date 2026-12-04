@@ -80,6 +80,76 @@ final class FestivalEventTests: XCTestCase {
         XCTAssertEqual(Set(FestivalEvent.allCases.map { Set($0.bubbles.keys) }).count, 5)
     }
 
+    func testSignatureBoardsKeepTheirSilhouettesTargetsAndSupportsOnReplay() throws {
+        var shapes = Set<Set<Cell>>()
+        for index in stride(from: 14, to: LevelCatalog.levelCount, by: 20) {
+            let puzzle = try XCTUnwrap(SignaturePuzzle.forLevel(index))
+            let base = LevelCatalog.level(index)
+            XCTAssertTrue(shapes.insert(Set(base.initialBubbles.keys)).inserted)
+            for seed in 1...4 {
+                let level = base.randomized(seed: UInt64(seed))
+                XCTAssertEqual(Set(level.initialBubbles.keys), Set(puzzle.bubbles.keys))
+                XCTAssertEqual(level.goal, puzzle.goal)
+                XCTAssertTrue(level.goal.isValid(on: level.board))
+                XCTAssertTrue(level.initialArmor.isDisjoint(with: level.goal.remaining))
+            }
+        }
+        XCTAssertEqual(shapes.count, LevelCatalog.areas.count)
+    }
+
+    @MainActor
+    func testPinwheelGuidePredictsTheSettledShotThroughTheGapAndOffEitherWall() throws {
+        let index = 34
+        let level = LevelCatalog.level(index)
+        for (angle, landing, color, expectedFreed) in [
+            (0.0, Cell(row: 0, column: 3), 3, 0),
+            (-0.41, Cell(row: 3, column: -1), 0, 2),
+            (0.41, Cell(row: 3, column: 7), 1, 2)
+        ] {
+            try withSavedEvent(index: index, current: color) { scene, progress in
+                let aim = CGPoint(x: 195 + tan(angle) * 210, y: 386)
+                scene.updateAim(aim)
+                let hint = try XCTUnwrap(scene.childNode(withName: "//aim-landing"))
+                let point = BubbleGeometry.point(landing)
+                XCTAssertEqual(hint.position.x, point.x, accuracy: 0.01)
+                XCTAssertEqual(hint.position.y, point.y, accuracy: 0.01)
+                var expected = level.board
+                let placed = expected.place(.color(color), at: landing)
+                let removed = placed.matched.union(placed.dropped)
+                XCTAssertEqual(level.goal.remaining.intersection(removed).count, expectedFreed)
+                scene.releaseAim(at: CGPoint(x: aim.x + 6, y: aim.y - 3))
+                XCTAssertNotNil(scene.childNode(withName: "//flying-bubble"))
+                scene.setActive(false) // Commits the real in-flight shot.
+                let saved = try XCTUnwrap(progress.checkpoint)
+                XCTAssertEqual(saved.board?.bubbles, expected.bubbles)
+                XCTAssertEqual(saved.goal?.remaining, level.goal.remaining.subtracting(removed))
+                XCTAssertEqual(saved.shotsFired, 1)
+                XCTAssertEqual(saved.bankMatches, angle == 0 ? 0 : 1)
+            }
+        }
+    }
+
+    @MainActor
+    func testLastPinwheelBankLightsThePavilionAndCommitsVictory() throws {
+        let level = LevelCatalog.level(34)
+        var board = level.board
+        var goal = level.goal
+        let first = board.place(.color(0), at: Cell(row: 3, column: -1))
+        goal.collect(first.matched.union(first.dropped))
+        XCTAssertEqual(goal.remaining.count, 2)
+        try withSavedEvent(index: 34, current: 1, board: board, goal: goal) { scene, progress in
+            scene.launchShot(angle: 0.41)
+            scene.setActive(false)
+            let window = try XCTUnwrap(scene.childNode(withName: "//rescue-window"))
+            scene.dismissCelebrationEffects()
+            XCTAssertEqual(window.alpha, 1)
+            XCTAssertNil(scene.childNode(withName: "//last-lantern-flight"))
+            XCTAssertNotNil(scene.childNode(withName: "//result-next"))
+            XCTAssertGreaterThan(progress.stars(34), 0)
+            XCTAssertNil(progress.checkpoint)
+        }
+    }
+
     func testLanternMatchLightsAChainAndDropsItsLowerBranches() {
         let event = FestivalEvent.lanternWalk
         var board = BubbleBoard(bubbles: event.bubbles, specials: event.specials, armor: event.armor)
@@ -136,7 +206,8 @@ final class FestivalEventTests: XCTestCase {
     }
 
     @MainActor
-    private func withSavedEvent(index: Int, legacy: Bool = false,
+    private func withSavedEvent(index: Int, legacy: Bool = false, current: Int = 0,
+                                board: BubbleBoard? = nil, goal: PuzzleGoal? = nil,
                                 check: (FestivalScene, GameProgress) throws -> Void) throws {
         let suite = "EventHelp-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -148,15 +219,15 @@ final class FestivalEventTests: XCTestCase {
         progress.recordVictory(index: index - 1, score: 100, stars: 1)
         progress.markCourtyardWelcomed(index / LevelCatalog.levelsPerArea)
         for special in [SpecialBubble.lantern, .riverPearl, .blossomSpark] { progress.markLearned(special) }
-        progress.learnObstacle("armor"); progress.learnObstacle("wood")
+        progress.learnObstacle("armor"); progress.learnObstacle("wood-removal")
         let level = LevelCatalog.level(index)
-        progress.save(GameCheckpoint(level: index, board: level.board, shots: level.shots, score: 0,
-                                     current: 0, next: 1, bag: [], rainbow: 1, bomb: 1, play: QuestPlay(),
-                                     goal: legacy ? PuzzleGoal() : level.goal, balanceVersion: legacy ? 6 : GameLevel.balanceVersion))
+        progress.save(GameCheckpoint(level: index, board: board ?? level.board, shots: level.shots, score: 0,
+                                     current: current, next: 1, bag: [], rainbow: 1, bomb: 1, play: QuestPlay(),
+                                     goal: legacy ? PuzzleGoal() : (goal ?? level.goal), balanceVersion: legacy ? 6 : GameLevel.balanceVersion))
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
-        scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
+        scene.openCurrentPuzzleFromWelcome(); scene.handleMenu(["briefing-play"])
         try check(scene, progress)
     }
 }

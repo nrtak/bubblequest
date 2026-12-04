@@ -32,6 +32,14 @@ struct FestivalProject {
         default: return "festival-story-fan-fair-v2"
         }
     }
+    var milestoneVisitTitle: String? {
+        switch area {
+        case 0: return "Visit Hana's stall"
+        case 1: return "Visit Ren's pavilion"
+        case 2: return "Visit Aki's lantern walk"
+        default: return nil
+        }
+    }
     var displayStyle: DisplayStyle {
         switch area {
         case 1: return .pinwheels

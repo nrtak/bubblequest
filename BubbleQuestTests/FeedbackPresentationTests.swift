@@ -19,7 +19,7 @@ final class FeedbackPresentationTests: XCTestCase {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
-        scene.handleMenu(["start-continue"])
+        scene.openCurrentPuzzleFromWelcome()
         if start { scene.handleMenu(["briefing-play"]) }
         try check(scene, profiles)
     }
@@ -30,9 +30,8 @@ final class FeedbackPresentationTests: XCTestCase {
             scene.showGameMenu()
             let original = try XCTUnwrap(profiles.makeProgress().checkpoint)
             scene.handleMenu(["home"])
-            scene.handleMenu(["title-visit"])
-            scene.handleMenu(["home"])
-            scene.handleMenu(["title-levels"])
+            scene.handleMenu(["start-continue"]); scene.handleMenu(["area-festival"])
+            scene.handleMenu(["festival-levels"])
             scene.handleMenu(["level-1"])
             let warning = try XCTUnwrap(scene.childNode(withName: "//replace-warning") as? SKLabelNode)
             XCTAssertTrue(warning.text?.contains("level 18") == true)
@@ -160,14 +159,20 @@ final class FeedbackPresentationTests: XCTestCase {
     }
 
     @MainActor
-    func testFinalTryLeadsStraightToTheRefillTimer() throws {
+    func testFinalTryShowsRefillTimerAndReturnsToLevels() throws {
         try withTargetPuzzle(targets: [Cell(row: 0, column: 3), Cell(row: 0, column: 7)], shots: 1) { scene, profiles in
             let progress = profiles.makeProgress()
             for _ in 0..<4 { XCTAssertTrue(progress.takeTry(for: 17)) }
             scene.launchShot(angle: 0); scene.setActive(false); scene.setActive(true)
             XCTAssertEqual(progress.lives(for: 17).available, 0)
+            let timer = try XCTUnwrap(scene.childNode(withName: "//result-tries") as? SKLabelNode)
+            XCTAssertTrue(timer.text?.contains("+1 in") == true)
+            let button = try XCTUnwrap(scene.childNode(withName: "//result-next"))
+            XCTAssertTrue(button.children.contains { ($0 as? SKLabelNode)?.text == "Back to levels" })
+            // A refill between drawing the button and tapping it must honor its visible action.
+            profiles.defaults(for: profiles.active).removeObject(forKey: "levelLives-17")
             scene.handleMenu(["result-next"])
-            XCTAssertNotNil(scene.childNode(withName: "//lives-countdown"))
+            XCTAssertNotNil(scene.childNode(withName: "//level-grid"))
             XCTAssertNil(scene.childNode(withName: "//level-briefing-card"))
         }
     }
@@ -184,13 +189,13 @@ final class FeedbackPresentationTests: XCTestCase {
     }
 
     @MainActor
-    func testSavedChallengeResumesFromHomeAndIsProtectedOnLevelGrid() throws {
+    func testSavedChallengeHasItsOwnResumeActionInLevels() throws {
         try withTargetPuzzle(targets: [Cell(row: 0, column: 3)], level: 0, cleared: 20, challenge: true) { scene, profiles in
             scene.showGameMenu()
             scene.handleMenu(["home"])
             let play = try XCTUnwrap(scene.childNode(withName: "//start-continue"))
-            XCTAssertTrue(play.children.contains { ($0 as? SKLabelNode)?.text == "Resume challenge 1" })
-            scene.handleMenu(["title-levels"])
+            XCTAssertTrue(play.children.contains { ($0 as? SKLabelNode)?.text == "Resume" })
+            scene.handleMenu(["start-continue"])
             let resume = try XCTUnwrap(scene.childNode(withName: "//level-0"))
             XCTAssertFalse(resume.children.contains { ($0 as? SKLabelNode)?.text == "Resume" })
             scene.handleMenu(scene.interactionNames(at: resume.convert(.zero, to: scene)))
@@ -198,7 +203,7 @@ final class FeedbackPresentationTests: XCTestCase {
             XCTAssertTrue(warning.text?.contains("challenge 1") == true)
             scene.handleMenu(["briefing-back"])
             scene.handleMenu(["home"])
-            scene.handleMenu(["start-continue"])
+            scene.openCurrentPuzzleFromWelcome()
             XCTAssertNil(scene.childNode(withName: "//replace-warning"))
             XCTAssertTrue(profiles.makeProgress().checkpoint?.challenge == true)
         }
@@ -239,7 +244,7 @@ final class FeedbackPresentationTests: XCTestCase {
             XCTAssertEqual(profiles.makeProgress().lives(for: 17).available, 4)
             XCTAssertEqual(profiles.makeProgress().attempts(17), 1)
             scene.setActive(true)
-            scene.handleMenu(["start-continue"]); scene.handleMenu(["briefing-play"])
+            scene.openCurrentPuzzleFromWelcome(); scene.handleMenu(["briefing-play"])
             scene.launchShot(angle: 0); scene.setActive(false)
             XCTAssertEqual(profiles.makeProgress().checkpoint?.shotsFired, 2)
             XCTAssertEqual(profiles.makeProgress().lives(for: 17).available, 4)
@@ -251,7 +256,7 @@ final class FeedbackPresentationTests: XCTestCase {
     func testLevelBriefingNeedsASeparatePlayTapAndDoesNotUseAShotOrTry() throws {
         try withTargetPuzzle(targets: [Cell(row: 0, column: 7)]) { scene, profiles in
             scene.handleMenu(["home"])
-            scene.handleMenu(["start-continue"])
+            scene.openCurrentPuzzleFromWelcome()
             XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
             let before = try XCTUnwrap(profiles.makeProgress().checkpoint)
             scene.handleMenu(["level-17"])
@@ -275,11 +280,9 @@ final class FeedbackPresentationTests: XCTestCase {
     func testLeavingTheBriefingDoesNotStartAnAttemptAndResumingAnUnstartedPuzzleShowsItAgain() throws {
         try withTargetPuzzle(targets: [Cell(row: 0, column: 7)]) { scene, profiles in
             let before = try XCTUnwrap(profiles.makeProgress().checkpoint)
-            scene.handleMenu(["home"]); scene.handleMenu(["start-continue"])
+            scene.handleMenu(["home"]); scene.openCurrentPuzzleFromWelcome()
             XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
             scene.handleMenu(["briefing-back"])
-            XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
-            scene.handleMenu(["title-levels"])
             XCTAssertNotNil(scene.childNode(withName: "//level-grid"))
             XCTAssertEqual(profiles.makeProgress().checkpoint?.shots, before.shots)
             scene.handleMenu(["level-17"])
@@ -327,7 +330,6 @@ final class FeedbackPresentationTests: XCTestCase {
             XCTAssertFalse(progress.hasLearnedObstacle("precision"), "Reading alone does not acknowledge a lesson")
             scene.handleMenu(["briefing-back"])
             XCTAssertFalse(progress.hasLearnedObstacle("precision"), "Backing out leaves the lesson unacknowledged")
-            scene.handleMenu(["title-levels"])
             scene.handleMenu(["level-15"])
             XCTAssertFalse(progress.hasLearnedObstacle("precision"))
             scene.handleMenu(["briefing-play"])

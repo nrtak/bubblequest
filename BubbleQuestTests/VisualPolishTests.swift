@@ -13,7 +13,7 @@ final class VisualPolishTests: XCTestCase {
             var seen = Set<String>()
             for level in LevelCatalog.levels where seen.insert(level.gameplayBackground).inserted {
                 if seen.count == 1 {
-                    scene.handleMenu(["title-levels"])
+                    scene.handleMenu(["start-continue"])
                 } else {
                     scene.showGameMenu()
                     scene.handleMenu(["game-map"])
@@ -209,14 +209,12 @@ final class VisualPolishTests: XCTestCase {
                 let mark = try XCTUnwrap(scene.childNode(withName: "//title-illustration"))
                 XCTAssertNil(scene.childNode(withName: "//title-cast"), "Keep one main portrait instead of duplicating it inside the menu.")
                 XCTAssertNil(scene.childNode(withName: "//start-menu-heading"))
-                let continuePanel = try XCTUnwrap(scene.childNode(withName: "//continue-panel"))
-                XCTAssertGreaterThan(sceneFrame(mark, in: scene).minY, sceneFrame(continuePanel, in: scene).maxY + 20)
-                let playerName = try XCTUnwrap(scene.childNode(withName: "//title-levels"))
+                let resume = try XCTUnwrap(scene.childNode(withName: "//start-continue"))
+                let profile = try XCTUnwrap(scene.childNode(withName: "//profile-picker"))
                 let settings = try XCTUnwrap(scene.childNode(withName: "//settings"))
-                XCTAssertLessThan(sceneFrame(playerName, in: scene).maxY, sceneFrame(continuePanel, in: scene).minY - 20)
-                XCTAssertLessThan(sceneFrame(settings, in: scene).maxY, sceneFrame(continuePanel, in: scene).minY - 20)
-                XCTAssertLessThan(sceneFrame(playerName, in: scene).maxX, sceneFrame(settings, in: scene).minX - 12)
-                XCTAssertTrue(playerName.children.contains { ($0 as? SKLabelNode)?.text == "Levels" })
+                XCTAssertGreaterThan(sceneFrame(mark, in: scene).minY, sceneFrame(profile, in: scene).maxY + 20)
+                XCTAssertGreaterThan(sceneFrame(profile, in: scene).minY, sceneFrame(resume, in: scene).maxY + 20)
+                XCTAssertGreaterThan(sceneFrame(resume, in: scene).minY, sceneFrame(settings, in: scene).maxY + 20)
                 let top = scene.convertPoint(toView: CGPoint(x: 195, y: sceneFrame(mark, in: scene).maxY)).y
                 XCTAssertGreaterThanOrEqual(top + 0.01, topInset + 6, "Allow subpixel conversion rounding")
                 scene.closeMenu()
@@ -233,7 +231,7 @@ final class VisualPolishTests: XCTestCase {
     @MainActor
     func testWoodAndHousingShareCachedFinishesWithoutObscuringGlass() throws {
         try withScene { scene, _, _ in
-            scene.handleMenu(["start-continue"])
+            scene.openCurrentPuzzleFromWelcome()
             scene.handleMenu(["briefing-play"])
             let deck = try XCTUnwrap(scene.childNode(withName: "//light-wood-platform") as? SKShapeNode)
             let base = try XCTUnwrap(scene.childNode(withName: "//character-platform") as? SKShapeNode)
@@ -277,11 +275,29 @@ final class VisualPolishTests: XCTestCase {
             XCTAssertEqual(label.text, prize.title + " ×1")
             scene.dismissCelebrationEffects()
             XCTAssertNil(scene.childNode(withName: "//reward-delivery"))
-            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 195, y: 185)).contains("wheel-return"))
+            let exit = try XCTUnwrap(scene.childNode(withName: "//wheel-return"))
+            XCTAssertTrue(scene.interactionNames(at: exit.convert(.zero, to: scene)).contains("wheel-return"))
             scene.handleMenu(["wheel-return"])
             let after = profiles.makeProgress().adventure
             XCTAssertEqual(after.availableSpins, spins)
             XCTAssertEqual(after.rainbowGifts, rainbows); XCTAssertEqual(after.bombGifts, bombs)
+        }
+    }
+
+    @MainActor
+    func testPlayHistoryOpensAtTheProfilesAreaAndStopsAtItsUnlock() throws {
+        try withScene { scene, _, profiles in
+            scene.handleMenu(["settings"])
+            scene.handleMenu(["play-results"])
+            XCTAssertNil(scene.childNode(withName: "//results-next"))
+            XCTAssertNil(scene.childNode(withName: "//results-prev"))
+            scene.handleMenu(["results-back"])
+            profiles.makeProgress().recordVictory(index: 19, score: 100, stars: 1)
+            scene.handleMenu(["play-results"])
+            XCTAssertNotNil(scene.childNode(withName: "//results-prev"))
+            XCTAssertNil(scene.childNode(withName: "//results-next"))
+            scene.handleMenu(["results-prev"])
+            XCTAssertNotNil(scene.childNode(withName: "//results-next"))
         }
     }
 

@@ -2990,7 +2990,7 @@ private extension FestivalScene {
         lantern.name = "last-lantern-flight"
         lantern.zPosition = 2
         let start = card.convert(origin, from: gameRoot)
-        let end = card.convert(.zero, from: window)
+        let end = card.convert(CGPoint.zero, from: window)
         lantern.position = start
         card.addChild(lantern)
         let path = CGMutablePath()

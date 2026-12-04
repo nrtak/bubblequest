@@ -244,7 +244,8 @@ final class FeedbackPresentationTests: XCTestCase {
             XCTAssertEqual(profiles.makeProgress().lives(for: 17).available, 4)
             XCTAssertEqual(profiles.makeProgress().attempts(17), 1)
             scene.setActive(true)
-            scene.openCurrentPuzzleFromWelcome(); scene.handleMenu(["briefing-play"])
+            scene.showGameMenu(); scene.handleMenu(["game-map"])
+            scene.openCurrentPuzzleFromWelcome()
             scene.launchShot(angle: 0); scene.setActive(false)
             XCTAssertEqual(profiles.makeProgress().checkpoint?.shotsFired, 2)
             XCTAssertEqual(profiles.makeProgress().lives(for: 17).available, 4)
@@ -400,7 +401,7 @@ final class FeedbackPresentationTests: XCTestCase {
                 XCTAssertEqual(rim.position, .zero)
                 scene.launchShot(angle: 0); scene.setActive(false)
                 XCTAssertNotNil(scene.childNode(withName: "//result-objective-icon"))
-                XCTAssertNotNil(scene.childNode(withName: "//rescue-flight"))
+                XCTAssertNotNil(scene.childNode(withName: kind == .lanterns ? "//rescue-window" : "//rescue-flight"))
             }
         }
     }

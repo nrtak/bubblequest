@@ -5,12 +5,13 @@ import UIKit
 
 final class SceneTransitionTests: XCTestCase {
     @MainActor
-    private func withScene(_ check: (FestivalScene, GameProfiles) throws -> Void) throws {
+    private func withScene(configure: (GameProgress) -> Void = { _ in }, _ check: (FestivalScene, GameProfiles) throws -> Void) throws {
         let suite = "SceneTransitions-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         let profiles = GameProfiles(registry: defaults, directory: directory, namespace: suite)
         profiles.makeProgress().tutorialSeen = true
+        configure(profiles.makeProgress())
         defer {
             for player in profiles.players where player.id != "original" {
                 profiles.defaults(for: player).removePersistentDomain(forName: "\(suite).\(player.id)")
@@ -255,8 +256,8 @@ final class SceneTransitionTests: XCTestCase {
 
     @MainActor
     func testPrizeWheelSupplyTextDoesNotOverlapSpinButton() throws {
-        try withScene { scene, _ in
-            scene.handleMenu(["start-adventure"])
+        try withScene(configure: { $0.adventure.synchronize(completedLevels: 5) }) { scene, _ in
+            scene.showGameMenu(); scene.handleMenu(["game-map"]); scene.handleMenu(["area-festival"])
             scene.handleMenu(["open-wheel"])
             let spin = try XCTUnwrap(scene.childNode(withName: "//wheel-spin"))
             let overlay = try XCTUnwrap(spin.parent)

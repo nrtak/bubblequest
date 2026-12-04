@@ -2308,8 +2308,8 @@ private extension FestivalScene {
     }
 
     func saveCheckpoint() {
-        // A blocked selection must not save the previous board as the selected level.
-        guard generatedLevel?.index == level, playingChallenge == challengeMode, playingDailyKey == dailyPuzzle?.day else { return }
+        // A menu already saved the board on entry. Browsing must not overwrite a newer checkpoint.
+        guard levelMenu == nil, generatedLevel?.index == level, playingChallenge == challengeMode, playingDailyKey == dailyPuzzle?.day else { return }
         // Finish an already committed shot before pausing or leaving the puzzle.
         if let shot = projectile, let flight = pendingFlight {
             shot.removeAllActions()

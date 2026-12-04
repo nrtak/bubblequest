@@ -185,8 +185,9 @@ final class LevelLivesTests: XCTestCase {
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
         for _ in 0..<2 {
-            scene.openCurrentPuzzleFromWelcome(); scene.handleMenu(["briefing-play"])
+            scene.openCurrentPuzzleFromWelcome()
             scene.setActive(false); scene.setActive(true)
+            scene.showGameMenu(); scene.handleMenu(["game-map"])
             XCTAssertNil(scene.childNode(withName: "//lives-countdown"))
             XCTAssertEqual(profiles.makeProgress().checkpoint?.tryStarted, true)
             XCTAssertEqual(profiles.makeProgress().lives(for: 0).available, 0)

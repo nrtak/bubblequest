@@ -172,13 +172,14 @@ final class VisualPolishTests: XCTestCase {
     }
 
     @MainActor
-    private func withScene(size: CGSize = CGSize(width: 390, height: 844), check: (FestivalScene, SKView, GameProfiles) throws -> Void) throws {
+    private func withScene(size: CGSize = CGSize(width: 390, height: 844), configure: (GameProgress) throws -> Void = { _ in }, check: (FestivalScene, SKView, GameProfiles) throws -> Void) throws {
         let suite = "VisualPolish-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
         let profiles = GameProfiles(registry: defaults, directory: directory, namespace: suite)
         let progress = profiles.makeProgress(); progress.tutorialSeen = true; progress.practiceDone = true
+        try configure(progress)
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         scene.scaleMode = .aspectFit
         let view = SKView(frame: CGRect(origin: .zero, size: size))
@@ -264,11 +265,13 @@ final class VisualPolishTests: XCTestCase {
 
     @MainActor
     func testRewardPresentationAndSkippingNeverGrantThePrizeTwice() throws {
-        try withScene { scene, _, profiles in
-            let adventure = profiles.makeProgress().adventure
-            adventure.synchronize(completedLevels: 100)
+        try withScene(configure: { progress in
+            progress.adventure.synchronize(completedLevels: 100)
             var random = LayoutRandom(state: 42)
-            let prize = try XCTUnwrap(adventure.draw(using: &random))
+            _ = try XCTUnwrap(progress.adventure.draw(using: &random))
+        }) { scene, _, profiles in
+            let adventure = profiles.makeProgress().adventure
+            let prize = try XCTUnwrap(adventure.lastPrize)
             let spins = adventure.availableSpins, rainbows = adventure.rainbowGifts, bombs = adventure.bombGifts
             scene.showWheelReward(prize)
             let label = try XCTUnwrap(scene.childNode(withName: "//wheel-reward-quantity") as? SKLabelNode)

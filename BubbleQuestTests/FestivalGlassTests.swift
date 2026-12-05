@@ -5,7 +5,7 @@ import UIKit
 
 final class FestivalGlassTests: XCTestCase {
     func testGlassIsLimitedToNavigationAndHonorsAccessibilityAndPreference() {
-        for menu in ["title", "levels", "settings", "control-settings", "sound-levels"] {
+        for menu in ["title", "levels", "settings"] {
             XCTAssertTrue(FestivalGlassPolicy.enabled(menu: menu, preference: true, reduceTransparency: false, highContrast: false))
             XCTAssertFalse(FestivalGlassPolicy.enabled(menu: menu, preference: false, reduceTransparency: false, highContrast: false))
             XCTAssertFalse(FestivalGlassPolicy.enabled(menu: menu, preference: true, reduceTransparency: true, highContrast: false))
@@ -43,9 +43,9 @@ final class FestivalGlassTests: XCTestCase {
             XCTAssertEqual(panel.fillColor.cgColor.alpha, 0)
             XCTAssertNotNil(scene.childNode(withName: "//welcome-player") as? SKLabelNode)
             XCTAssertNotNil(scene.childNode(withName: "//title-illustration") as? SKSpriteNode)
-            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 195, y: 480)).contains("profile-picker"))
-            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 195, y: 237)).contains("settings"))
-            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 195, y: 362)).contains("start-continue"))
+            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 195, y: 362)).contains("profile-picker"))
+            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 62, y: 100)).contains("settings"))
+            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 195, y: 480)).contains("start-continue"))
             XCTAssertTrue(host.subviews.last === host.spriteView)
             let hit = host.hitTest(CGPoint(x: 195, y: 434), with: nil)
             XCTAssertTrue(hit === host.spriteView || hit?.isDescendant(of: host.spriteView) == true)
@@ -84,7 +84,7 @@ final class FestivalGlassTests: XCTestCase {
     func testGlassSwitchPersistsAndRestoresClassicArtworkAndPanels() throws {
         try withHost { scene, host, profiles in
             XCTAssertTrue(profiles.makeProgress().enabled(.glass))
-            scene.handleMenu(["settings"]); scene.handleMenu(["control-settings"])
+            scene.handleMenu(["settings"])
             scene.refreshGlassPresentation()
             XCTAssertNotNil(scene.childNode(withName: "//setting-glassMenusEnabled"))
             scene.handleMenu(["setting-glassMenusEnabled"]); scene.refreshGlassPresentation()
@@ -94,7 +94,7 @@ final class FestivalGlassTests: XCTestCase {
             let panel = try XCTUnwrap(scene.childNode(withName: "//start-continue") as? SKShapeNode)
             XCTAssertNotNil(panel.fillTexture); XCTAssertGreaterThan(panel.fillColor.cgColor.alpha, 0.9)
             XCTAssertFalse(try XCTUnwrap(scene.childNode(withName: "//title-illustration")).isHidden)
-            scene.handleMenu(["settings"]); scene.handleMenu(["control-settings"])
+            scene.handleMenu(["settings"])
             scene.handleMenu(["setting-glassMenusEnabled"]); scene.refreshGlassPresentation()
             XCTAssertTrue(host.isPresentingGlass)
             scene.handleMenu(["setting-highContrastEnabled"]); scene.refreshGlassPresentation()

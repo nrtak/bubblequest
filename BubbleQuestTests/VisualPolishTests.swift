@@ -132,7 +132,6 @@ final class VisualPolishTests: XCTestCase {
             let bomb = try XCTUnwrap(scene.childNode(withName: "//bomb"))
             let start = [rainbow.position, bomb.position]
             scene.handleMenu(["settings"])
-            scene.handleMenu(["control-settings"])
             scene.handleMenu(["setting-leftHandedEnabled"])
             scene.closeMenu()
             let pause = try XCTUnwrap(scene.childNode(withName: "//game-menu"))
@@ -144,7 +143,6 @@ final class VisualPolishTests: XCTestCase {
             XCTAssertTrue(scene.interactionNames(at: rainbow.position).contains("rainbow"))
             XCTAssertTrue(scene.interactionNames(at: bomb.position).contains("bomb"))
             scene.handleMenu(["settings"])
-            scene.handleMenu(["control-settings"])
             scene.handleMenu(["setting-leftHandedEnabled"])
             scene.closeMenu()
             XCTAssertEqual([rainbow.position, bomb.position], start)
@@ -213,9 +211,9 @@ final class VisualPolishTests: XCTestCase {
                 let resume = try XCTUnwrap(scene.childNode(withName: "//start-continue"))
                 let profile = try XCTUnwrap(scene.childNode(withName: "//profile-picker"))
                 let settings = try XCTUnwrap(scene.childNode(withName: "//settings"))
-                XCTAssertGreaterThan(sceneFrame(mark, in: scene).minY, sceneFrame(profile, in: scene).maxY + 20)
-                XCTAssertGreaterThan(sceneFrame(profile, in: scene).minY, sceneFrame(resume, in: scene).maxY + 20)
-                XCTAssertGreaterThan(sceneFrame(resume, in: scene).minY, sceneFrame(settings, in: scene).maxY + 20)
+                XCTAssertGreaterThan(sceneFrame(mark, in: scene).minY, sceneFrame(resume, in: scene).maxY + 20)
+                XCTAssertGreaterThan(sceneFrame(resume, in: scene).minY, sceneFrame(profile, in: scene).maxY + 20)
+                XCTAssertGreaterThan(sceneFrame(profile, in: scene).minY, sceneFrame(settings, in: scene).maxY + 20)
                 let top = scene.convertPoint(toView: CGPoint(x: 195, y: sceneFrame(mark, in: scene).maxY)).y
                 XCTAssertGreaterThanOrEqual(top + 0.01, topInset + 6, "Allow subpixel conversion rounding")
                 scene.closeMenu()
@@ -305,27 +303,28 @@ final class VisualPolishTests: XCTestCase {
     }
 
     @MainActor
-    func testGroupedSettingsKeepPreferencesAndReturnToPausedPuzzle() throws {
+    func testInlineSettingsKeepPreferencesAndReturnToPausedPuzzle() throws {
         try withScene { scene, _, profiles in
             scene.closeMenu(); scene.showGameMenu(); scene.handleMenu(["settings"])
             XCTAssertNil(scene.childNode(withName: "//players"))
-            let categories = ["sound-levels", "control-settings", "tutorial", "play-results"]
-            for name in categories { XCTAssertNotNil(scene.childNode(withName: "//" + name)) }
-            XCTAssertNil(scene.childNode(withName: "//setting-musicEnabled"))
-            scene.handleMenu(["sound-levels"])
+            XCTAssertNil(scene.childNode(withName: "//control-settings"))
             let saved = profiles.makeProgress()
             let effects = saved.volumeStep(music: false)
-            saved.changeVolume(music: true, by: -5)
-            scene.handleMenu(["setting-musicEnabled"])
-            XCTAssertTrue(saved.enabled(.music)); XCTAssertGreaterThan(saved.volumeStep(music: true), 0)
+            for step in [0, 4] {
+                let name = "volume-music-\(step)"
+                let option = try XCTUnwrap(scene.childNode(withName: "//" + name))
+                let hits = scene.interactionNames(at: option.convert(.zero, to: scene))
+                XCTAssertTrue(hits.contains(name))
+                scene.handleMenu(hits)
+                XCTAssertEqual(saved.enabled(.music), step > 0)
+            }
+            XCTAssertEqual(saved.volumeStep(music: true), 4)
             XCTAssertEqual(saved.volumeStep(music: false), effects)
-            XCTAssertNotNil(scene.childNode(withName: "//sound-back"))
-            scene.handleMenu(["sound-back"]); scene.handleMenu(["control-settings"])
             let contrast = saved.enabled(.contrast)
             scene.handleMenu(["setting-highContrastEnabled"])
             XCTAssertEqual(saved.enabled(.contrast), !contrast)
             XCTAssertNotNil(scene.childNode(withName: "//setting-leftHandedEnabled"))
-            scene.handleMenu(["sound-back"]); scene.handleMenu(["back"])
+            scene.handleMenu(["back"])
             XCTAssertNotNil(scene.childNode(withName: "//game-resume"))
             scene.handleMenu(["game-resume"])
             XCTAssertNil(scene.childNode(withName: "//game-resume"))

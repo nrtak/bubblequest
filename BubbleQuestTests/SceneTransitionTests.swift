@@ -96,7 +96,7 @@ final class SceneTransitionTests: XCTestCase {
         scene.handleMenu(["home"])
         scene.handleMenu(["start-continue"]); scene.handleMenu(["area-festival"])
         XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
-        XCTAssertEqual(scene.childNode(withName: "//daily-open")?.position, CGPoint(x: 195, y: 235))
+        XCTAssertEqual(scene.childNode(withName: "//daily-open")?.position, CGPoint(x: 195, y: 218))
         XCTAssertNil(scene.childNode(withName: "//map-extras"))
         scene.handleMenu(["festival-levels"]); scene.handleMenu(["home"])
         XCTAssertNil(scene.childNode(withName: "//title-levels"))
@@ -215,6 +215,7 @@ final class SceneTransitionTests: XCTestCase {
                 XCTAssertTrue(scene.interactionNames(at: edge).contains(name), "Expanded nested target: \(name)")
             }
             scene.handleMenu(["area-festival"])
+            scene.handleMenu(["festival-extras"])
             for name in ["friends", "album-open"] {
                 let control = try XCTUnwrap(scene.childNode(withName: "//" + name))
                 let edge = control.convert(CGPoint(x: 0, y: -27), to: scene)
@@ -237,6 +238,7 @@ final class SceneTransitionTests: XCTestCase {
                 scene.handleMenu(names)
             }
             try tap("area-festival")
+            try tap("festival-extras")
             try tap("album-open")
             try tap("album-tab-replay")
             XCTAssertNil(scene.childNode(withName: "//album-prev"))

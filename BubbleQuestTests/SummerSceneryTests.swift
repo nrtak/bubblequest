@@ -50,7 +50,15 @@ final class SummerSceneryTests: XCTestCase {
         for area in LevelCatalog.areas.indices {
             scene.showLevelPage(area: area)
             scene.handleMenu(["area-festival"])
+            XCTAssertNil(scene.childNode(withName: "//friends"))
+            let extras = try XCTUnwrap(scene.childNode(withName: "//festival-extras"))
+            scene.handleMenu(scene.interactionNames(at: extras.convert(.zero, to: scene)))
             XCTAssertNotNil(scene.childNode(withName: "//neighbors"))
+            let garden = try XCTUnwrap(scene.childNode(withName: "//garden-open"))
+            scene.handleMenu(scene.interactionNames(at: garden.convert(.zero, to: scene)))
+            XCTAssertNotNil(scene.childNode(withName: "//garden-plots"))
+            scene.handleMenu(["activity-back"])
+            scene.handleMenu(["festival-extras"])
             XCTAssertNotNil(scene.childNode(withName: "//friends"))
         }
         scene.handleMenu(["friends"])

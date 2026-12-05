@@ -406,7 +406,7 @@ final class FestivalProjectTests: XCTestCase {
             XCTAssertNotNil(scene.childNode(withName: "//pavilion-lantern-lit"))
             XCTAssertEqual(title("festival-quests"), "Side quests")
             XCTAssertNotNil(scene.childNode(withName: "//quest-gift-badge"))
-            XCTAssertEqual(scene.childNode(withName: "//daily-open")?.position, CGPoint(x: 195, y: 235))
+            XCTAssertEqual(scene.childNode(withName: "//daily-open")?.position, CGPoint(x: 282, y: 218))
             XCTAssertNil(title("continue-stop"))
             let spins = profiles.makeProgress().adventure.availableSpins
             scene.handleMenu(["festival-quests"])

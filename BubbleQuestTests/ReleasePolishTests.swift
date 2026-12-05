@@ -83,7 +83,7 @@ final class ReleasePolishTests: XCTestCase {
             XCTAssertTrue(scene.interactionNames(at: play.convert(.zero, to: scene)).contains("start-continue"))
             XCTAssertTrue(scene.isMenuControl(["start-continue"]))
             let profile = try XCTUnwrap(scene.childNode(withName: "//profile-picker"))
-            XCTAssertGreaterThan(profile.frame.minY, play.frame.maxY + 12)
+            XCTAssertGreaterThan(play.frame.minY, profile.frame.maxY + 12)
             XCTAssertNil(scene.childNode(withName: "//area-festival"))
             XCTAssertNil(scene.childNode(withName: "//start-menu-heading"))
         }

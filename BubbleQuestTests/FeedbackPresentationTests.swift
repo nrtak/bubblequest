@@ -4,7 +4,7 @@ import SpriteKit
 
 final class FeedbackPresentationTests: XCTestCase {
     @MainActor
-    private func withTargetPuzzle(targets: Set<Cell>, goalKind: PuzzleObjective = .ceiling, level: Int = 17, cleared: Int = 17, challenge: Bool = false, shots: Int = 20, color: Int = 0, start: Bool = true, check: (FestivalScene, GameProfiles) throws -> Void) throws {
+    private func withTargetPuzzle(targets: Set<Cell>, goalKind: PuzzleObjective = .ceiling, level: Int = 17, cleared: Int = 17, challenge: Bool = false, shots: Int = 20, color: Int = 0, start: Bool = true, bottomRow: Int = 0, check: (FestivalScene, GameProfiles) throws -> Void) throws {
         let suite = "Feedback-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
@@ -13,7 +13,8 @@ final class FeedbackPresentationTests: XCTestCase {
         let progress = profiles.makeProgress()
         progress.tutorialSeen = true; progress.practiceDone = true
         for index in 0..<cleared { progress.recordVictory(index: index, score: 100, stars: 1) }
-        let board = BubbleBoard(bubbles: [Cell(row: 0, column: 3): 0, Cell(row: 0, column: 4): 0, Cell(row: 0, column: 7): 1])
+        var board = BubbleBoard(bubbles: [Cell(row: 0, column: 3): 0, Cell(row: 0, column: 4): 0])
+        for row in 0...bottomRow { board.bubbles[Cell(row: row, column: 7)] = 1 }
         progress.save(GameCheckpoint(level: level, board: board, shots: shots, score: 0, current: color, next: 1,
                                      bag: [1], rainbow: 1, bomb: 1, play: QuestPlay(), challenge: challenge, goal: PuzzleGoal(kind: goalKind, targets: targets)))
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
@@ -22,6 +23,19 @@ final class FeedbackPresentationTests: XCTestCase {
         scene.openCurrentPuzzleFromWelcome()
         if start { scene.handleMenu(["briefing-play"]) }
         try check(scene, profiles)
+    }
+
+    @MainActor
+    func testDangerRopeAlignsWithBubbleRimAndWarnsOnRestoredLowBoards() throws {
+        for (row, caption) in [(7, "Danger line"), (8, "Too close!")] {
+            try withTargetPuzzle(targets: [Cell(row: 0, column: 7)], bottomRow: row) { scene, _ in
+                let rope = try XCTUnwrap(scene.childNode(withName: "//festival-danger-line"))
+                XCTAssertEqual(rope.position.y + CGFloat(BubbleGeometry.radius), CGFloat(BubbleGeometry.lossLine))
+                let sign = try XCTUnwrap(rope.childNode(withName: "//danger-line-caption") as? SKLabelNode)
+                XCTAssertEqual(sign.text, caption)
+                XCTAssertLessThan(rope.zPosition, 0)
+            }
+        }
     }
 
     @MainActor

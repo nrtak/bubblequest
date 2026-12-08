@@ -53,6 +53,15 @@ final class FestivalScene: SKScene {
     private var playersPage = 0
     private let audio = FestivalAudio()
     private let gameRoot = SKNode()
+    private let dangerPennant = SKShapeNode()
+    private let dangerCaption = SKLabelNode(fontNamed: "AvenirNext-Bold")
+
+    private var lowestBubbleY: CGFloat {
+        guard let lowest = board.bubbles.keys.max(by: { $0.row < $1.row }) else { return .infinity }
+        return point(lowest).y
+    }
+
+    private var crossedDangerLine: Bool { lowestBubbleY < CGFloat(BubbleGeometry.lossLine) }
     private var briefingGoal: PuzzleObjective = .clear
     private var briefingSpecials: [SpecialBubble] = []
     private var briefingObstacles: [String] = []
@@ -495,7 +504,8 @@ final class FestivalScene: SKScene {
         if canCount && timedPressure.advance(by: delta, level: activeLevel, canDescend: !aiming && projectile == nil && !loadingBubble && !ceilingMoving, balanceVersion: pressureBalanceVersion) {
             ceilingOffset = min(240, ceilingOffset + activeLevel.timedCeilingStep)
             positionCeiling(animated: true)
-            if board.bubbles.keys.contains(where: { point($0).y < CGFloat(BubbleGeometry.lossLine) }) { finish(success: false) }
+            updateDangerLine()
+            if crossedDangerLine { finish(success: false) }
             else { saveCheckpoint() }
         }
 
@@ -1331,6 +1341,7 @@ final class FestivalScene: SKScene {
     }
 
     private func refreshHUD() {
+        updateDangerLine()
         shotsLabel.text = "\(shots)"
         refreshQuestBadge()
         for (name, count) in [("rainbow", rainbowLeft), ("bomb", bombLeft)] {
@@ -1669,7 +1680,7 @@ final class FestivalScene: SKScene {
             ceilingOffset = newOffset
             positionCeiling(animated: true)
         }
-        if shots <= 0 || board.bubbles.keys.contains(where: { point($0).y < CGFloat(BubbleGeometry.lossLine) }) { finish(success: false); return }
+        if shots <= 0 || crossedDangerLine { finish(success: false); return }
         currentColor = board.playableColors.contains(nextColor) ? nextColor : availableColor()
         nextColor = availableColor()
         reload(animateLoading: true)
@@ -2887,7 +2898,7 @@ private extension FestivalScene {
             objective.name = "result-objective-summary"
             let tip = currentFestivalEvent?.retryTip ?? activeLevel.retryHint(board: board, goal: puzzleGoal, consecutiveLosses: progress.levelResults(level).consecutiveLosses)
                 ?? (puzzleGoal.kind == .clear ? "Match a group supporting other bubbles to drop them together." : "Clear the bubbles supporting a marked target to bring it down.")
-            let words = feedbackText(tip, size: 15, at: .zero, parent: card)
+            let words = feedbackText(crossedDangerLine ? "The cluster crossed the danger line. Pop its lowest bubbles to stay above the rope." : tip, size: 15, at: .zero, parent: card)
             words.name = "result-detail"; words.numberOfLines = 3
         }
         let lossLives = !success && dailyPuzzle == nil ? progress.lives(for: level, challenge: challengeMode) : nil
@@ -3346,9 +3357,57 @@ private extension FestivalScene {
             hook.strokeColor = .clear
             assembly.addChild(hook)
         }
-        let line = CGMutablePath(); line.move(to: CGPoint(x: 28, y: 338)); line.addLine(to: CGPoint(x: 362, y: 338))
-        let danger = SKShapeNode(path: line); danger.strokeColor = .systemOrange; danger.lineWidth = 2; danger.alpha = 0.7
-        gameRoot.addChild(danger)
+        addDangerLine()
+    }
+
+    private func addDangerLine() {
+        // Loss is tested at the bubble center. Its lower rim meets the top of the rope.
+        let rope = SKNode()
+        rope.name = "festival-danger-line"
+        rope.position.y = CGFloat(BubbleGeometry.lossLine - BubbleGeometry.radius)
+        rope.zPosition = -1
+        gameRoot.addChild(rope)
+        let width = CGFloat(BubbleGeometry.sceneWidth)
+        let red = UIColor(red: 0.51, green: 0.10, blue: 0.15, alpha: 1)
+        let cord = SKShapeNode(rect: CGRect(x: 0, y: -5, width: width, height: 5))
+        cord.fillColor = red; cord.strokeColor = .clear
+        rope.addChild(cord)
+        let braid = CGMutablePath()
+        for x in stride(from: CGFloat.zero, to: width - 5, by: 14) {
+            braid.move(to: CGPoint(x: x, y: -4))
+            braid.addLine(to: CGPoint(x: x + 5, y: -1))
+        }
+        let stitches = SKShapeNode(path: braid)
+        stitches.strokeColor = FestivalStyle.cream; stitches.lineWidth = 2; stitches.lineCap = .round
+        rope.addChild(stitches)
+
+        // Small cloth flags frame the playfield and leave the aiming lane clear.
+        let flagPath = CGMutablePath()
+        flagPath.move(to: .zero); flagPath.addLine(to: CGPoint(x: 18, y: 0))
+        flagPath.addLine(to: CGPoint(x: 9, y: -16)); flagPath.closeSubpath()
+        for x in [CGFloat(12), width - 52, width - 30] {
+            let flag = SKShapeNode(path: flagPath)
+            flag.position = CGPoint(x: x, y: -5)
+            flag.fillColor = red; flag.strokeColor = FestivalStyle.cream; flag.lineWidth = 1
+            rope.addChild(flag)
+        }
+        dangerPennant.path = CGPath(roundedRect: CGRect(x: 0, y: -25, width: 126, height: 25),
+                                    cornerWidth: 5, cornerHeight: 5, transform: nil)
+        dangerPennant.position = CGPoint(x: 35, y: -4)
+        dangerPennant.strokeColor = FestivalStyle.cream
+        rope.addChild(dangerPennant)
+        let warning = questIcon("exclamationmark.triangle.fill", size: 16, color: FestivalStyle.cream)
+        warning.position = CGPoint(x: 15, y: -12.5); dangerPennant.addChild(warning)
+        dangerCaption.name = "danger-line-caption"; dangerCaption.fontSize = 14
+        dangerCaption.fontColor = .white; dangerCaption.verticalAlignmentMode = .center
+        dangerCaption.position = CGPoint(x: 74, y: -12.5); dangerPennant.addChild(dangerCaption)
+        updateDangerLine()
+    }
+
+    private func updateDangerLine() {
+        let close = lowestBubbleY <= CGFloat(BubbleGeometry.lossLine + 2 * BubbleGeometry.radius)
+        dangerCaption.text = close ? "Too close!" : "Danger line"
+        dangerPennant.fillColor = close ? UIColor(red: 0.64, green: 0.13, blue: 0.14, alpha: 1) : FestivalStyle.ink
     }
 
     func positionCeiling(animated: Bool) {
@@ -3733,7 +3792,7 @@ private extension FestivalScene {
         menuKind = "tutorial"
         let overlay = makeMenu(background: "festival-courtyard")
         let titles = ["Aim and pop", "Try a wall bounce", "A little extra help", "Festival surprises"]
-        let bodies = ["Drag above the launcher to aim. Release to shoot. Drag back down toward the launcher to cancel. Match three bubbles with the same color and symbol.",
+        let bodies = ["Drag above the launcher to aim. Release to shoot, or drag back down to cancel. Match three bubbles with the same color and symbol. Keep the cluster above the striped danger line.",
                       "Use the walls to reach tricky spots. Pop a supporting group to drop the bubbles below it. Tap the goal counter to check your objective. Tap Pause for settings. Tap the bubble your buddy holds to swap it with the loaded bubble.",
                       "Rainbow pops the largest neighboring color group. Bomb clears nearby bubbles. Their badges show how many you have. Tap one to prepare it, then shoot to use it. Tap it again to cancel. Hold an icon for help!"]
         panel(width: 342, height: 440, point: CGPoint(x: 195, y: 465), parent: overlay)

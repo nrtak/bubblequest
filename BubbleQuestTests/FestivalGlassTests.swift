@@ -92,7 +92,14 @@ final class FestivalGlassTests: XCTestCase {
             XCTAssertFalse(host.isPresentingGlass); XCTAssertEqual(host.surfaceCount, 0); XCTAssertEqual(host.artworkCount, 0)
             scene.handleMenu(["home"]); scene.refreshGlassPresentation()
             let panel = try XCTUnwrap(scene.childNode(withName: "//start-continue") as? SKShapeNode)
-            XCTAssertNil(panel.fillTexture); XCTAssertEqual(panel.fillColor, FestivalStyle.vermilion)
+            XCTAssertNil(panel.fillTexture)
+            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+            XCTAssertTrue(panel.fillColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha))
+            var expectedR: CGFloat = 0, expectedG: CGFloat = 0, expectedB: CGFloat = 0, expectedA: CGFloat = 0
+            XCTAssertTrue(FestivalStyle.vermilion.getRed(&expectedR, green: &expectedG, blue: &expectedB, alpha: &expectedA))
+            for (actual, expected) in zip([red, green, blue, alpha], [expectedR, expectedG, expectedB, expectedA]) {
+                XCTAssertEqual(actual, expected, accuracy: 0.001)
+            }
             XCTAssertEqual((panel.children.first as? SKLabelNode)?.fontName, FestivalStyle.controlFont)
             XCTAssertFalse(try XCTUnwrap(scene.childNode(withName: "//title-illustration")).isHidden)
             scene.handleMenu(["settings"])

@@ -20,8 +20,8 @@ final class FestivalEventTests: XCTestCase {
                 XCTAssertEqual((scene.childNode(withName: "//objective-title") as? SKLabelNode)?.text, event.mission)
                 let help = try XCTUnwrap(scene.childNode(withName: "//objective-instructions") as? SKLabelNode)
                 XCTAssertTrue(help.text?.contains(event.instruction) == true)
-                XCTAssertTrue(help.text?.contains("descends over time") == true)
-                XCTAssertTrue(help.text?.contains("Menus pause it") == true)
+                XCTAssertTrue(help.text?.contains("over time and every few shots") == true)
+                XCTAssertTrue(help.text?.contains("Opening a menu pauses the press") == true)
                 if event.objective != .clear {
                     XCTAssertTrue(help.text?.contains("4 of 4 " + event.targetNoun(count: 4)) == true)
                 }

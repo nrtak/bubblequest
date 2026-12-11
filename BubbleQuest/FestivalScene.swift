@@ -828,7 +828,12 @@ final class FestivalScene: SKScene {
         welcome.name = "welcome-player"; welcome.text = "Welcome, \(profiles.active.name)"
         welcome.fontSize = 18; welcome.numberOfLines = 2; welcome.preferredMaxLayoutWidth = 256
         welcome.lineBreakMode = .byCharWrapping; welcome.verticalAlignmentMode = .center
-        welcome.position.y = 10; profile.addChild(welcome)
+        profile.addChild(welcome)
+        // Multiline label bounds can be asymmetric around their alignment point.
+        let greetingBounds = welcome.frame
+        let scale = min(1, 256 / max(1, greetingBounds.width), 38 / max(1, greetingBounds.height))
+        welcome.setScale(scale)
+        welcome.position = CGPoint(x: -greetingBounds.midX * scale, y: 11 - greetingBounds.midY * scale)
         label("Switch profile", size: 13, point: CGPoint(x: 0, y: -26), parent: profile)
         let returning = progress.completedCount > 0 || progress.checkpoint != nil
         menuButton(returning ? "Resume" : "Start", name: "start-continue", point: CGPoint(x: 195, y: 480),

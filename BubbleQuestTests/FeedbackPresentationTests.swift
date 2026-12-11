@@ -4,7 +4,38 @@ import SpriteKit
 
 final class FeedbackPresentationTests: XCTestCase {
     @MainActor
-    private func withTargetPuzzle(targets: Set<Cell>, goalKind: PuzzleObjective = .ceiling, level: Int = 17, cleared: Int = 17, challenge: Bool = false, shots: Int = 20, color: Int = 0, start: Bool = true, bottomRow: Int = 0, rackOffset: Double = 0, check: (FestivalScene, GameProfiles) throws -> Void) throws {
+    func testFestivalResumesChallengeWithoutResettingShotsOrEnablingBoosters() throws {
+        try withTargetPuzzle(targets: [Cell(row: 0, column: 3)], level: 0, cleared: 20, challenge: true, shots: 7, started: true) { scene, profiles in
+            let original = profiles.makeProgress()
+            for _ in 0..<5 { XCTAssertTrue(original.takeTry(for: 0, challenge: true)) }
+            scene.showGameMenu()
+            for action in ["game-map", "area-festival", "festival-quests", "open-challenge"] {
+                XCTAssertNotNil(scene.childNode(withName: "//\(action)"))
+                scene.handleMenu([action])
+            }
+            let play = try XCTUnwrap(scene.childNode(withName: "//challenge-play"))
+            XCTAssertTrue(play.children.contains { ($0 as? SKLabelNode)?.text == "Resume challenge" })
+            scene.handleMenu(["challenge-play"])
+            XCTAssertNil(scene.childNode(withName: "//replace-warning"))
+            let summary = try XCTUnwrap(scene.childNode(withName: "//briefing-shot-budget") as? SKLabelNode)
+            XCTAssertTrue(summary.text?.contains("7 shots") == true)
+            XCTAssertTrue(summary.text?.contains("No boosters") == true)
+            scene.handleMenu(["briefing-play"])
+            for name in ["rainbow", "bomb", "booster-tray"] {
+                let control = try XCTUnwrap(scene.childNode(withName: "//\(name)"))
+                XCTAssertTrue(control.isHidden)
+            }
+            scene.showGameMenu()
+            let progress = profiles.makeProgress()
+            XCTAssertEqual(progress.checkpoint?.shots, 7)
+            XCTAssertEqual(progress.checkpoint?.challenge, true)
+            XCTAssertEqual(progress.checkpoint?.shotsFired, 1)
+            XCTAssertEqual(progress.lives(for: 0, challenge: true).available, 0)
+        }
+    }
+
+    @MainActor
+    private func withTargetPuzzle(targets: Set<Cell>, goalKind: PuzzleObjective = .ceiling, level: Int = 17, cleared: Int = 17, challenge: Bool = false, shots: Int = 20, color: Int = 0, start: Bool = true, bottomRow: Int = 0, rackOffset: Double = 0, started: Bool = false, check: (FestivalScene, GameProfiles) throws -> Void) throws {
         let suite = "Feedback-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
@@ -17,12 +48,12 @@ final class FeedbackPresentationTests: XCTestCase {
         for row in 0...bottomRow { board.bubbles[Cell(row: row, column: 7)] = 1 }
         progress.save(GameCheckpoint(level: level, board: board, shots: shots, score: 0, current: color, next: 1,
                                      bag: [1], rainbow: 1, bomb: 1, play: QuestPlay(), challenge: challenge, ceilingOffset: rackOffset,
-                                     shotsFired: rackOffset > 0 ? 1 : 0, goal: PuzzleGoal(kind: goalKind, targets: targets)))
+                                     shotsFired: (started || rackOffset > 0) ? 1 : 0, goal: PuzzleGoal(kind: goalKind, targets: targets)))
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
         scene.openCurrentPuzzleFromWelcome()
-        if start { scene.handleMenu(["briefing-play"]) }
+        if start && scene.childNode(withName: "//briefing-play") != nil { scene.handleMenu(["briefing-play"]) }
         try check(scene, profiles)
     }
 

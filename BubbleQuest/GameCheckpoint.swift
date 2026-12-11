@@ -49,7 +49,7 @@ struct GameCheckpoint: Codable {
         armor = board.armor; blockers = board.blockers; self.goal = goal
         self.bankMatches = bankMatches; self.boosterShots = boosterShots
         self.balanceVersion = balanceVersion
-        self.shotBudget = shotBudget ?? max(shots, LevelCatalog.level(level).shots)
+        self.shotBudget = shotBudget ?? max(shots, LevelCatalog.level(level).shotLimit(challenge: challenge))
         bubbles = board.bubbles.map { Bubble(row: $0.key.row, column: $0.key.column, color: $0.value) }
         specials = board.specials.map { Special(row: $0.key.row, column: $0.key.column, kind: $0.value) }
     }
@@ -87,10 +87,6 @@ struct GameCheckpoint: Codable {
         guard goal?.isValid(on: board) ?? true else { return nil }
         // A finished objective belongs on the result screen, never in an unfinished save.
         if let goal, goal.completed(on: board) { return nil }
-        var anchored = Set<Cell>()
-        for root in values.keys where root.row == 0 && !anchored.contains(root) {
-            anchored.formUnion(board.connected(from: root, matchingColor: false))
-        }
-        return anchored.count == values.count ? board : nil
+        return board.anchoredCells.count == values.count ? board : nil
     }
 }

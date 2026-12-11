@@ -4,6 +4,33 @@ import SpriteKit
 @testable import BubbleQuest
 
 final class GameContentTests: XCTestCase {
+    func testScoreOnlyLegacyFinalesUnlockNextPageOnce() throws {
+        for index in [49, 199] {
+            let suite = "LegacyFinale-\(UUID().uuidString)"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(index, forKey: "unlockedLevel")
+            defaults.set(100, forKey: "bestScore-\(index)")
+            XCTAssertEqual(GameProgress(defaults: defaults).unlockedLevel, index + 1)
+            XCTAssertEqual(GameProgress(defaults: defaults).unlockedLevel, index + 1)
+        }
+    }
+
+    func testOpeningAProfileDoesNotChangeItsSaveTimeOrDuplicateSpins() throws {
+        let suite = "Reconcile-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let progress = AdventureProgress(defaults: defaults)
+        progress.synchronize(completedLevels: 5)
+        let previous = Date(timeIntervalSince1970: 100)
+        defaults.set(previous, forKey: "lastSaved")
+        let reopened = AdventureProgress(defaults: defaults)
+        reopened.synchronize(completedLevels: 5)
+        reopened.synchronize(completedLevels: 4)
+        XCTAssertEqual(reopened.availableSpins, 1)
+        XCTAssertEqual(defaults.object(forKey: "lastSaved") as? Date, previous)
+    }
+
     @MainActor
     func testLevelPagesContainEveryLevel() {
         let suite = "CourtyardPages-\(UUID().uuidString)"
@@ -266,6 +293,10 @@ final class GameContentTests: XCTestCase {
     }
 
     func testMusicFollowsMenusSceneryAndChallengeMode() {
+        for menu in ["profile-management", "delete-confirm"] {
+            XCTAssertEqual(FestivalAudio.track(menu: menu, area: 0, challenge: true), "music-menu")
+        }
+        XCTAssertEqual(FestivalAudio.track(menu: "accessories", area: 0, challenge: true), "music-map")
         XCTAssertEqual(FestivalAudio.track(menu: "title", area: 7, challenge: false), "music-menu")
         XCTAssertEqual(FestivalAudio.track(menu: "levels", area: 7, challenge: false), "music-map")
         XCTAssertEqual(FestivalAudio.track(menu: "host", area: 0, challenge: false), "music-story")

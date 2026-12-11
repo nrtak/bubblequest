@@ -2,6 +2,18 @@ import XCTest
 @testable import BubbleQuest
 
 final class BubbleBoardTests: XCTestCase {
+    func testAnchoringIncludesSeparateCeilingGroupsAndWoodButExcludesFloatingBubbles() {
+        let left = Cell(row: 0, column: 0), right = Cell(row: 0, column: 7)
+        let wood = Cell(row: 1, column: -1), below = Cell(row: 2, column: 0)
+        let floating = Cell(row: 3, column: 4)
+        var board = BubbleBoard(bubbles: [left: 1, right: 2, wood: 1, below: 3, floating: 0], blockers: [wood])
+        XCTAssertEqual(board.anchoredCells, [left, right, wood, below])
+        board.bubbles.removeValue(forKey: left)
+        XCTAssertEqual(board.anchoredCells, [right])
+        board.bubbles.removeValue(forKey: right)
+        XCTAssertTrue(board.anchoredCells.isEmpty)
+    }
+
     func testNeighborsAreSymmetricAndValid() {
         for row in 0..<BubbleBoard.rows {
             for column in (row % 2 == 0 ? 0 : -1)..<BubbleBoard.columns {

@@ -31,9 +31,9 @@ final class FestivalAudio {
     }
 
     static func track(menu: String, area: Int, challenge: Bool) -> String {
-        if ["title", "players", "saved-progress"].contains(menu) { return "music-menu" }
+        if ["title", "players", "saved-progress", "profile-management", "delete-confirm"].contains(menu) { return "music-menu" }
         if ["host", "neighbor-detail", "buddy-welcome", "courtyard-welcome", "ending", "festival-project"].contains(menu) { return "music-story" }
-        if ["levels", "festival-hub", "festival-extras", "host", "neighbor-detail", "level-briefing", "album", "neighbors", "map-buddies", "companion-preview", "quests", "quest-detail", "wheel", "wheel-reward", "daily-puzzle", "festival-garden"].contains(menu) { return "music-map" }
+        if ["levels", "festival-hub", "festival-extras", "accessories", "level-briefing", "album", "neighbors", "map-buddies", "companion-preview", "quests", "quest-detail", "wheel", "wheel-reward", "daily-puzzle", "festival-garden"].contains(menu) { return "music-map" }
         if challenge { return "music-challenge" }
         if let scenery = SummerScenery.forArea(area) {
             return [.river, .beach, .lake].contains(scenery) ? "music-water" : "music-countryside"

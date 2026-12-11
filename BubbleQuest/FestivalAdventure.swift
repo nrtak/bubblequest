@@ -157,7 +157,11 @@ final class AdventureProgress {
         guard available(quest, unlockedLevel: unlockedLevel) else { return }
         state.accepted.insert(quest.id); save()
     }
-    func synchronize(completedLevels: Int) { state.completedLevels = max(state.completedLevels, completedLevels); save() }
+    func synchronize(completedLevels: Int) {
+        guard completedLevels > state.completedLevels else { return }
+        state.completedLevels = completedLevels
+        save()
+    }
     var availableSpins: Int { max(0, state.completedLevels / 5 + FestivalQuest.all.filter(completed).count - state.spentSpins) }
     var rainbowGifts: Int { state.rainbowGifts }
     var bombGifts: Int { state.bombGifts }

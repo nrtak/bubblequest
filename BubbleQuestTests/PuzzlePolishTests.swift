@@ -3,6 +3,32 @@ import SpriteKit
 @testable import BubbleQuest
 
 final class PuzzlePolishTests: XCTestCase {
+    func testWoodHintsRespectBoosterAvailability() {
+        let level = LevelCatalog.level(0)
+        let wood = Cell(row: 1, column: 1)
+        let board = BubbleBoard(bubbles: [wood: 0], blockers: [wood])
+        for allowed in [true, false] {
+            let help = level.objectiveHelp(board: board, goal: PuzzleGoal(), canUseBomb: allowed)
+            let retry = level.retryHint(board: board, goal: PuzzleGoal(), consecutiveLosses: 2, canUseBomb: allowed)
+            XCTAssertTrue(help.contains("wooden blocks"))
+            XCTAssertEqual(help.contains("Bomb"), allowed)
+            XCTAssertEqual(retry?.contains("Bomb"), allowed)
+        }
+    }
+
+    func testChallengeBudgetDefaultsToReducedLimitAndPreservesOlderAttempts() {
+        let level = LevelCatalog.level(0)
+        let limit = max(12, level.shots * 3 / 4)
+        func saved(_ shots: Int, budget: Int? = nil) -> GameCheckpoint {
+            GameCheckpoint(level: 0, board: level.board, shots: shots, score: 0, current: 0, next: 1,
+                           bag: [], rainbow: 0, bomb: 0, play: QuestPlay(), challenge: true, shotBudget: budget)
+        }
+        XCTAssertEqual(saved(1).shotBudget, limit)
+        XCTAssertEqual(saved(limit + 1).shotBudget, limit + 1)
+        XCTAssertEqual(level.shotLimit(challenge: true, restoring: saved(2, budget: 40)), 40)
+        XCTAssertEqual(level.shotLimit(challenge: false), level.shots)
+    }
+
     func testNewPressureIsFasterButSavedAttemptsKeepTheirOriginalClock() throws {
         let level = LevelCatalog.level(26)
         XCTAssertLessThan(level.timedCeilingInterval, level.timedCeilingInterval(balanceVersion: 4))

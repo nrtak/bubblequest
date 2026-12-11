@@ -164,6 +164,13 @@ struct GameLevel {
                 "Plan your next color before you shoot."][index % 5]
     }
 
+    func shotLimit(challenge: Bool, restoring saved: GameCheckpoint? = nil) -> Int {
+        if let budget = saved?.shotBudget { return budget }
+        // Legacy attempts predate saved budgets. Never discard their remaining shots.
+        let limit = challenge ? max(12, shots * 3 / 4) : shots
+        return max(limit, saved?.shots ?? 0)
+    }
+
     func stars(shotsRemaining: Int) -> Int {
         PuzzleRating.stars(shotsRemaining: shotsRemaining, budget: shots)
     }
@@ -434,12 +441,11 @@ final class GameProgress {
             defaults.set(1, forKey: "courtyardProgressVersion")
         }
         // Older campaigns capped the unlocked index at 49, even after the finale.
-        if defaults.integer(forKey: "stars-49") > 0 && defaults.integer(forKey: "unlockedLevel") == 49 {
+        if defaults.integer(forKey: "unlockedLevel") == 49, stars(49) > 0 {
             defaults.set(50, forKey: "unlockedLevel")
         }
         // Completing the former 200-level campaign opens the new courtyard.
-        if defaults.integer(forKey: "unlockedLevel") == 199,
-           defaults.integer(forKey: "stars-199") > 0 || defaults.integer(forKey: "bestScore-199") > 0 {
+        if defaults.integer(forKey: "unlockedLevel") == 199, stars(199) > 0 {
             defaults.set(200, forKey: "unlockedLevel")
         }
         if defaults.bool(forKey: "muted") {

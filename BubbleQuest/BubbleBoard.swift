@@ -61,6 +61,15 @@ struct BubbleBoard {
         return visited
     }
 
+    // Aim previews run on every drag. Visit each ceiling cluster only once.
+    var anchoredCells: Set<Cell> {
+        var anchored = Set<Cell>()
+        for root in bubbles.keys where root.row == 0 && !anchored.contains(root) {
+            anchored.formUnion(connected(from: root, matchingColor: false))
+        }
+        return anchored
+    }
+
     mutating func place(_ color: Int, at cell: Cell) -> (matched: Set<Cell>, dropped: Set<Cell>) {
         place(.color(color), at: cell)
     }
@@ -116,11 +125,7 @@ struct BubbleBoard {
         group.subtract(protected)
         armor.subtract(group); blockers.subtract(group)
         for match in group { bubbles.removeValue(forKey: match); specials.removeValue(forKey: match) }
-        var anchored = Set<Cell>()
-        for ceiling in bubbles.keys where ceiling.row == 0 {
-            anchored.formUnion(connected(from: ceiling, matchingColor: false))
-        }
-        let dropped = Set(bubbles.keys).subtracting(anchored)
+        let dropped = Set(bubbles.keys).subtracting(anchoredCells)
         armor.subtract(dropped); blockers.subtract(dropped)
         for cell in dropped { bubbles.removeValue(forKey: cell); specials.removeValue(forKey: cell) }
         return (group, dropped)

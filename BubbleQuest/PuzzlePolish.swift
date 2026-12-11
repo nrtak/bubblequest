@@ -23,24 +23,28 @@ extension GameLevel {
         return [5, 10, LevelCatalog.levelsPerArea].contains(stop) ? stop : nil
     }
 
-    func objectiveHelp(board: BubbleBoard, goal: PuzzleGoal, event: FestivalEvent? = nil) -> String {
+    static func woodHint(canUseBomb: Bool) -> String {
+        canUseBomb ? "Pop the bubbles holding up wooden blocks or use a Bomb." : "Pop the bubbles holding up wooden blocks to drop them."
+    }
+
+    func objectiveHelp(board: BubbleBoard, goal: PuzzleGoal, event: FestivalEvent? = nil, canUseBomb: Bool = true) -> String {
         var parts = [event?.instruction ?? goal.kind.instruction]
         if goal.kind != .clear {
-            let noun = event?.targetNoun(count: goal.total) ?? "objects"
-            parts.append("\(goal.remaining.count) of \(goal.total) \(noun) still need freeing.")
+            let noun = event?.targetNoun(count: goal.total) ?? goal.kind.targetNoun(count: goal.total)
+            parts.append("\(goal.remaining.count) of \(goal.total) \(noun) left.")
         }
         // Authored event instructions already explain their ice rings.
         if event == nil && !board.armor.isEmpty { parts.append("Ice rings need two matches.") }
-        if !board.blockers.isEmpty { parts.append("Wooden blocks can be dropped or bombed.") }
+        if !board.blockers.isEmpty { parts.append(Self.woodHint(canUseBomb: canUseBomb)) }
         parts.append("After your first shot, the overhead press pushes the bubbles down over time and every few shots. If the cluster crosses the red line, the level ends. Opening a menu pauses the press.")
         parts.append("Bank-shot matches earn 50 extra points.")
         return parts.joined(separator: " ")
     }
 
-    func retryHint(board: BubbleBoard, goal: PuzzleGoal, consecutiveLosses: Int) -> String? {
+    func retryHint(board: BubbleBoard, goal: PuzzleGoal, consecutiveLosses: Int, canUseBomb: Bool = true) -> String? {
         guard consecutiveLosses >= 2 else { return nil }
         if !board.armor.isEmpty { return "Ice rings need two matches. Try clearing the bubbles supporting them." }
-        if !board.blockers.isEmpty { return "Wooden blocks cannot be matched. Clear their supports or try a bomb." }
+        if !board.blockers.isEmpty { return Self.woodHint(canUseBomb: canUseBomb) }
         switch goal.kind {
         case .lanterns, .charms:
             return "Look for the corner badges. Match those bubbles or clear their supports to free the objects."

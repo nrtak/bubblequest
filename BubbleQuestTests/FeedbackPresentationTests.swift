@@ -258,6 +258,8 @@ final class FeedbackPresentationTests: XCTestCase {
     func testSavedChallengeHasItsOwnResumeActionInLevels() throws {
         try withTargetPuzzle(targets: [Cell(row: 0, column: 3)], level: 0, cleared: 20, challenge: true) { scene, profiles in
             scene.showGameMenu()
+            let title = try XCTUnwrap(scene.childNode(withName: "//pause-puzzle-title") as? SKLabelNode)
+            XCTAssertEqual(title.text, "Challenge • Level 1")
             scene.handleMenu(["home"])
             let play = try XCTUnwrap(scene.childNode(withName: "//start-continue"))
             XCTAssertTrue(play.children.contains { ($0 as? SKLabelNode)?.text == "Resume" })

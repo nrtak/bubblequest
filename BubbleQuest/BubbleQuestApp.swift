@@ -25,13 +25,13 @@ struct GameView: View {
                     namingPlayer = true
                 }
             }
-            .alert("Name your saved game", isPresented: $namingPlayer) {
+            .alert("Profile name", isPresented: $namingPlayer) {
                 TextField("Your name", text: $saveName)
                     .textInputAutocapitalization(.words)
                 Button("Save") { nameCompletion?(saveName); nameCompletion = nil }
                 Button("Cancel", role: .cancel) { nameCompletion?(nil); nameCompletion = nil }
             } message: {
-                Text("Use up to 24 letters, numbers, spaces, hyphens or underscores. Each name keeps separate progress on this device.")
+                Text("Use up to 24 letters, numbers, spaces, hyphens, or underscores.")
             }
             .onChange(of: scenePhase) { _, phase in scene.setActive(phase == .active) }
     }

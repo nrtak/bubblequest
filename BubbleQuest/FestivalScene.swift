@@ -852,7 +852,7 @@ final class FestivalScene: SKScene {
         let overlay = makeMenu(background: "festival-courtyard")
         panel(width: 342, height: 625, point: CGPoint(x: 195, y: 435), parent: overlay)
         label("Profiles", size: 27, point: CGPoint(x: 195, y: 708), parent: overlay)
-        label("Each profile has its own progress", size: 16, point: CGPoint(x: 195, y: 674), parent: overlay)
+        label(message ?? "Each profile has its own progress", size: 16, point: CGPoint(x: 195, y: 674), parent: overlay)
         playersPage = min(max(0, playersPage), (profiles.players.count - 1) / 4)
         for (row, player) in profiles.players.dropFirst(playersPage * 4).prefix(4).enumerated() {
             let y = CGFloat(613 - row * 79)
@@ -874,7 +874,6 @@ final class FestivalScene: SKScene {
         }
         menuButton("Add profile", name: "player-create", point: CGPoint(x: 195, y: 231), parent: overlay, height: 48)
         menuButton("Manage active profile", name: "manage-profile", point: CGPoint(x: 195, y: 172), parent: overlay, height: 44)
-        if let message { label(message, size: 12, point: CGPoint(x: 195, y: 118), parent: overlay) }
         menuButton("Main menu", name: "home", point: CGPoint(x: 195, y: 65), parent: overlay, height: 44)
     }
 
@@ -925,6 +924,7 @@ final class FestivalScene: SKScene {
         announcedWelcomeArea = nil
         welcomedCompanion = nil
         friendsPage = 0
+        replayFilter = .stars
         generatedLevel = nil
         progress = profiles.makeProgress()
         clearFinishedAttempt()
@@ -942,13 +942,17 @@ final class FestivalScene: SKScene {
     private func namePlayer(rename: Bool) {
         requestPlayerName?(rename ? profiles.active.name : "") { [weak self] value in
             guard let self, let value else { return }
+            guard GameProfiles.cleanName(value) != nil else {
+                self.showPlayers(message: "Enter a valid name, up to 24 characters.")
+                return
+            }
             if rename {
-                self.showPlayers(message: self.profiles.renameActive(value) ? "Save renamed" : "Choose a unique valid name")
+                self.showPlayers(message: self.profiles.renameActive(value) ? "Profile renamed" : "That profile name is already in use.")
             } else {
                 // Creating a profile switches the active save immediately.
                 self.saveCheckpoint()
                 guard self.profiles.create(name: value) != nil else {
-                    self.showPlayers(message: "Choose a unique valid name")
+                    self.showPlayers(message: "That profile name is already in use.")
                     return
                 }
                 self.loadActivePlayer()
@@ -2346,6 +2350,11 @@ private extension FestivalScene {
         menuButton(anotherSpin ? "Back to the wheel" : "Back to festival", name: anotherSpin ? "wheel-return" : "quest-back", point: CGPoint(x: 195, y: 115), parent: overlay, height: 48)
     }
 
+    private var puzzleTitle: String {
+        if dailyPuzzle != nil { return "Daily puzzle" }
+        return challengeMode ? "Challenge • Level \(level + 1)" : "Level \(level + 1)"
+    }
+
     internal func showGameMenu() {
         menuKind = "game-menu"; returnMenu = "game"
         let overlay = makeMenu(background: activeLevel.background)
@@ -2355,17 +2364,25 @@ private extension FestivalScene {
         let goalRow = SKShapeNode(rectOf: CGSize(width: 294, height: 44), cornerRadius: 4)
         goalRow.name = "pause-objective"; goalRow.position = CGPoint(x: 195, y: 548)
         goalRow.fillColor = .clear; goalRow.strokeColor = .clear; overlay.addChild(goalRow)
-        label((dailyPuzzle == nil ? "Level \(level + 1)" : "Daily puzzle") + " • " + goalProgress, size: 12, point: CGPoint(x: -12, y: -4), parent: goalRow)
-        if let goal = goalRow.children.last as? SKLabelNode {
-            goal.name = "pause-objective-text"; fitLabel(goal, width: 244)
+        for (text, name, size, y) in [(puzzleTitle, "pause-puzzle-title", CGFloat(14), CGFloat(11)),
+                                      (goalProgress, "pause-objective-text", CGFloat(17), CGFloat(-10))] {
+            let line = SKLabelNode(fontNamed: "AvenirNext-Bold")
+            line.name = name
+            line.text = text
+            line.fontSize = size
+            line.horizontalAlignmentMode = .left
+            line.verticalAlignmentMode = .center
+            line.position = CGPoint(x: -134, y: y)
+            fitLabel(line, width: 250)
+            goalRow.addChild(line)
         }
         let info = questIcon("info.circle", size: 19, color: .white)
         info.position = CGPoint(x: 134, y: 0); goalRow.addChild(info)
         menuButton("Resume puzzle", name: "game-resume", point: CGPoint(x: 195, y: 464), parent: overlay, width: 284, height: 56)
         let musicPlaying = progress.enabled(.music) && progress.musicVolume > 0
-        menuButton(musicPlaying ? "Mute music" : "Unmute", name: "game-music", point: CGPoint(x: 120, y: 379), parent: overlay, width: 134, height: 48)
+        menuButton(musicPlaying ? "Mute music" : "Unmute music", name: "game-music", point: CGPoint(x: 120, y: 379), parent: overlay, width: 134, height: 48)
         menuButton("Settings", name: "settings", point: CGPoint(x: 270, y: 379), parent: overlay, width: 134, height: 48)
-        menuButton("Save & leave", name: "game-map", point: CGPoint(x: 195, y: 285), parent: overlay, width: 284, height: 48)
+        menuButton(dailyPuzzle == nil ? "Back to levels" : "Back to daily puzzle", name: "game-map", point: CGPoint(x: 195, y: 285), parent: overlay, width: 284, height: 48)
     }
 
     func showRetryPrompt() {
@@ -3554,7 +3571,7 @@ private extension FestivalScene {
         menuKind = "lives"
         let overlay = makeMenu(background: LevelCatalog.level(level).background)
         panel(width: 342, height: 358, point: CGPoint(x: 195, y: 450), parent: overlay)
-        label("Level \(level + 1) • Tries", size: 27, point: CGPoint(x: 195, y: 580), parent: overlay)
+        label(puzzleTitle + " • Tries", size: 24, point: CGPoint(x: 195, y: 580), parent: overlay)
         for index in 0..<LevelLives.capacity {
             let heart = questIcon("heart.fill", size: 29, color: .systemPink)
             heart.name = "life-heart-\(index)"; heart.position = CGPoint(x: 115 + CGFloat(index) * 40, y: 531); overlay.addChild(heart)
@@ -3563,9 +3580,14 @@ private extension FestivalScene {
         count.name = "lives-count"; count.fontSize = 23; count.position = CGPoint(x: 195, y: 480); overlay.addChild(count)
         let timer = SKLabelNode(fontNamed: "AvenirNext-Medium")
         timer.name = "lives-countdown"; timer.fontSize = 19; timer.position = CGPoint(x: 195, y: 441); overlay.addChild(timer)
-        let help = paragraph("One try returns every five minutes. You can choose another unlocked level while you wait.", y: 377, parent: overlay, width: 290)
-        help.fontSize = 15
-        menuButton("Play level \(level + 1)", name: "lives-play", point: CGPoint(x: 195, y: 303), parent: overlay, width: 284, height: 50)
+        let saved = progress.checkpoint
+        let hasSave = saved?.level == level && (saved?.challenge ?? false) == challengeMode
+        let tryAlreadyUsed = hasSave && saved?.hasStartedTry == true
+        let help = paragraph("", y: 377, parent: overlay, width: 290)
+        help.name = "lives-help"; help.fontSize = 16
+        let verb = hasSave ? "Resume" : "Play"
+        menuButton("\(verb) \(challengeMode ? "challenge" : "level") \(level + 1)", name: "lives-play", point: CGPoint(x: 195, y: 303), parent: overlay, width: 284, height: 50)
+        overlay.childNode(withName: "lives-play")?.userData?["tryAlreadyUsed"] = tryAlreadyUsed
         menuButton("Levels", name: "lives-map", point: CGPoint(x: 195, y: 220), parent: overlay, height: 48)
         refreshLivesScreen()
     }
@@ -3574,17 +3596,17 @@ private extension FestivalScene {
         guard menuKind == "lives", let overlay = levelMenu else { return }
         let now = Date()
         let state = progress.lives(for: level, challenge: challengeMode, now: now)
-        (overlay.childNode(withName: "lives-count") as? SKLabelNode)?.text = "\(state.available)/5 tries ready"
-        (overlay.childNode(withName: "lives-countdown") as? SKLabelNode)?.text = state.available == 5 ? "All tries restored!" : "+1 try in " + state.countdown(at: now)
-        let saved = progress.checkpoint
-        let resumable = saved?.level == level && (saved?.challenge ?? false) == challengeMode && (saved?.hasStartedTry ?? false)
+        let count = state.available == 1 ? "1 try ready" : "\(state.available) tries ready"
+        (overlay.childNode(withName: "lives-count") as? SKLabelNode)?.text = count
+        let countdown = overlay.childNode(withName: "lives-countdown") as? SKLabelNode
+        countdown?.text = state.available < LevelLives.capacity ? "Next try in " + state.countdown(at: now) : nil
         let play = overlay.childNode(withName: "lives-play")
-        play?.isHidden = state.available == 0 && !resumable
-        if let title = play?.children.compactMap({ $0 as? SKLabelNode }).first {
-            let verb = resumable ? "Resume" : "Play"
-            title.text = "\(verb) \(challengeMode ? "challenge" : "level") \(level + 1)"
-            fitLabel(title, width: 256)
-        }
+        let tryAlreadyUsed = play?.userData?["tryAlreadyUsed"] as? Bool == true
+        play?.isHidden = state.available == 0 && !tryAlreadyUsed
+        let help = overlay.childNode(withName: "lives-help") as? SKLabelNode
+        if tryAlreadyUsed { help?.text = "Resume your saved puzzle without spending another try." }
+        else if state.available == 0 { help?.text = "You can play another unlocked level while this try refills." }
+        else { help?.text = "Your first shot uses one try." }
         for index in 0..<LevelLives.capacity { overlay.childNode(withName: "life-heart-\(index)")?.alpha = index < state.available ? 1 : 0.2 }
     }
 
@@ -3669,8 +3691,7 @@ private extension FestivalScene {
         let top = 422 + height / 2
         let card = panel(width: 342, height: height, point: CGPoint(x: 195, y: 422), parent: overlay)
         card.name = "level-briefing-card"
-        let title = dailyPuzzle != nil ? "Daily puzzle" : challengeMode ? "Challenge • Level \(level + 1)" :
-            mastery == nil ? "Level \(level + 1)" : "Replay level \(level + 1)"
+        let title = mastery != nil && dailyPuzzle == nil && !challengeMode ? "Replay level \(level + 1)" : puzzleTitle
         let signature = dailyPuzzle == nil && !challengeMode && (saved == nil || (saved?.balanceVersion ?? 0) >= 9)
             ? SignaturePuzzle.forLevel(level) : nil
         let heading = signature.map { title + " \u{2022} " + $0.title } ?? title
@@ -4106,6 +4127,7 @@ private extension FestivalScene {
         }
         if menuKind == "map-buddies", incomingNames.contains("team-unlock-notice") { return }
         if names.contains("lives-play") {
+            guard menuKind == "lives", levelMenu?.childNode(withName: "lives-play")?.isHidden == false else { return }
             let saved = progress.checkpoint
             if saved?.level == level && (saved?.challenge ?? false) == challengeMode { resumeSavedPuzzle() }
             else { beginSelectedLevel() }

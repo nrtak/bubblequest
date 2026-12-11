@@ -87,9 +87,10 @@ struct GameCheckpoint: Codable {
         guard goal?.isValid(on: board) ?? true else { return nil }
         // A finished objective belongs on the result screen, never in an unfinished save.
         if let goal, goal.completed(on: board) { return nil }
-        let anchored = values.keys.filter { $0.row == 0 }.reduce(into: Set<Cell>()) { result, root in
-            result.formUnion(board.connected(from: root, matchingColor: false))
+        var anchored = Set<Cell>()
+        for root in values.keys where root.row == 0 && !anchored.contains(root) {
+            anchored.formUnion(board.connected(from: root, matchingColor: false))
         }
-        return anchored == Set(values.keys) ? board : nil
+        return anchored.count == values.count ? board : nil
     }
 }

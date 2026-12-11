@@ -72,13 +72,46 @@ final class GameProfiles {
         return true
     }
 
+    private static let preferences = Set(["muted", "musicVolume", "effectsVolume"]).union(GameSetting.allCases.map(\.rawValue))
+    private static let saveKeys = preferences.union(["starRatingVersion", "courtyardLegacySouvenirs", "courtyardProgressVersion", "unlockedCompanions", "festivalCollection", "unlockedLevel", "unfinishedPuzzle", "pendingLanternWin", "lastSaved", "tutorialSeen", "firstMatchLearned", "selectedAnimal", "selectedHuman", "festivalAdventure", "festivalActivities"])
+    private static let savePrefixes = ["levelLives-", "layoutHistory-", "levelResults-", "stars-", "bestScore-", "attempts-", "lastWon-", "lastRemaining-", "buddyWelcomed-", "learned-", "challenge-", "neighborMet-", "hostMet-"]
+
+    private static func isSaveKey(_ key: String) -> Bool {
+        saveKeys.contains(key) || savePrefixes.contains(where: key.hasPrefix)
+    }
+
+    func deleteActiveProfile() throws {
+        let player = active
+        let manager = FileManager.default
+        // Renaming older saves could leave several snapshots with the same ID suffix.
+        if manager.fileExists(atPath: directory.path) {
+            let suffix = "-\(player.id.prefix(8)).bubblequest"
+            let files = try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isRegularFileKey])
+            let sharedPrefix = players.contains { $0.id != player.id && $0.id.prefix(8) == player.id.prefix(8) }
+            for file in files where sharedPrefix ? file.lastPathComponent == player.fileName : file.lastPathComponent.hasSuffix(suffix) {
+                if try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true {
+                    try manager.removeItem(at: file)
+                }
+            }
+        }
+        let store = defaults(for: player)
+        if player.id != "original" {
+            store.removePersistentDomain(forName: "\(namespace).\(player.id)")
+        } else {
+            for key in store.dictionaryRepresentation().keys where Self.isSaveKey(key) {
+                store.removeObject(forKey: key)
+            }
+        }
+        index.players.removeAll { $0.id == player.id }
+        if index.players.isEmpty { index.players.append(GamePlayer(id: UUID().uuidString, name: "Player 1")) }
+        index.active = index.players[0].id
+        saveIndex()
+    }
+
     /// Named, atomic on-device snapshot alongside the normal autosave store.
     @discardableResult
     func persistActive() -> Bool {
-        let keys = Set(["starRatingVersion", "courtyardLegacySouvenirs", "courtyardProgressVersion", "unlockedCompanions", "festivalCollection", "unlockedLevel", "unfinishedPuzzle", "lastSaved", "tutorialSeen", "firstMatchLearned", "selectedAnimal", "selectedHuman", "festivalAdventure", "festivalActivities", "muted", "musicVolume", "effectsVolume"])
-            .union(GameSetting.allCases.map(\.rawValue))
-        let prefixes = ["levelLives-", "layoutHistory-", "levelResults-", "stars-", "bestScore-", "attempts-", "lastWon-", "lastRemaining-", "buddyWelcomed-", "learned-", "challenge-", "neighborMet-", "hostMet-"]
-        let values = defaults(for: active).dictionaryRepresentation().filter { keys.contains($0.key) || prefixes.contains(where: $0.key.hasPrefix) }
+        let values = defaults(for: active).dictionaryRepresentation().filter { Self.isSaveKey($0.key) }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let data = try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)

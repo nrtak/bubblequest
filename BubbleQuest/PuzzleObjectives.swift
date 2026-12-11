@@ -45,7 +45,7 @@ enum PuzzleObjective: String, Codable {
     }
     var instruction: String {
         self == .clear ? "Match bubbles or remove their supports to clear the board." :
-            "Free every object inside a glowing bubble: match its color or remove its supports. The other bubbles can stay."
+            "Look for the small corner badges. Match the marked bubble’s center symbol or drop it by clearing its supports. Other bubbles can stay."
     }
 }
 

@@ -92,13 +92,20 @@ final class FestivalGlassTests: XCTestCase {
             XCTAssertFalse(host.isPresentingGlass); XCTAssertEqual(host.surfaceCount, 0); XCTAssertEqual(host.artworkCount, 0)
             scene.handleMenu(["home"]); scene.refreshGlassPresentation()
             let panel = try XCTUnwrap(scene.childNode(withName: "//start-continue") as? SKShapeNode)
-            XCTAssertNotNil(panel.fillTexture); XCTAssertGreaterThan(panel.fillColor.cgColor.alpha, 0.9)
+            XCTAssertNil(panel.fillTexture); XCTAssertEqual(panel.fillColor, FestivalStyle.vermilion)
+            XCTAssertEqual((panel.children.first as? SKLabelNode)?.fontName, FestivalStyle.controlFont)
             XCTAssertFalse(try XCTUnwrap(scene.childNode(withName: "//title-illustration")).isHidden)
             scene.handleMenu(["settings"])
             scene.handleMenu(["setting-glassMenusEnabled"]); scene.refreshGlassPresentation()
             XCTAssertTrue(host.isPresentingGlass)
             scene.handleMenu(["setting-highContrastEnabled"]); scene.refreshGlassPresentation()
             XCTAssertFalse(host.isPresentingGlass)
+            XCTAssertTrue(profiles.makeProgress().enabled(.glass))
+            let note = scene.childNode(withName: "//glass-override-note") as? SKLabelNode
+            XCTAssertEqual(note?.text, "Paused by High contrast")
+            scene.handleMenu(["setting-highContrastEnabled"]); scene.refreshGlassPresentation()
+            XCTAssertTrue(host.isPresentingGlass)
+            XCTAssertNil(scene.childNode(withName: "//glass-override-note"))
         }
     }
 

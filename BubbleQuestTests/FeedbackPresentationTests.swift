@@ -4,7 +4,7 @@ import SpriteKit
 
 final class FeedbackPresentationTests: XCTestCase {
     @MainActor
-    private func withTargetPuzzle(targets: Set<Cell>, goalKind: PuzzleObjective = .ceiling, level: Int = 17, cleared: Int = 17, challenge: Bool = false, shots: Int = 20, color: Int = 0, start: Bool = true, bottomRow: Int = 0, check: (FestivalScene, GameProfiles) throws -> Void) throws {
+    private func withTargetPuzzle(targets: Set<Cell>, goalKind: PuzzleObjective = .ceiling, level: Int = 17, cleared: Int = 17, challenge: Bool = false, shots: Int = 20, color: Int = 0, start: Bool = true, bottomRow: Int = 0, rackOffset: Double = 0, check: (FestivalScene, GameProfiles) throws -> Void) throws {
         let suite = "Feedback-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
@@ -16,7 +16,8 @@ final class FeedbackPresentationTests: XCTestCase {
         var board = BubbleBoard(bubbles: [Cell(row: 0, column: 3): 0, Cell(row: 0, column: 4): 0])
         for row in 0...bottomRow { board.bubbles[Cell(row: row, column: 7)] = 1 }
         progress.save(GameCheckpoint(level: level, board: board, shots: shots, score: 0, current: color, next: 1,
-                                     bag: [1], rainbow: 1, bomb: 1, play: QuestPlay(), challenge: challenge, goal: PuzzleGoal(kind: goalKind, targets: targets)))
+                                     bag: [1], rainbow: 1, bomb: 1, play: QuestPlay(), challenge: challenge, ceilingOffset: rackOffset,
+                                     shotsFired: rackOffset > 0 ? 1 : 0, goal: PuzzleGoal(kind: goalKind, targets: targets)))
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
@@ -26,14 +27,37 @@ final class FeedbackPresentationTests: XCTestCase {
     }
 
     @MainActor
-    func testDangerRopeAlignsWithBubbleRimAndWarnsOnRestoredLowBoards() throws {
-        for (row, caption) in [(7, "Danger line"), (8, "Too close!")] {
-            try withTargetPuzzle(targets: [Cell(row: 0, column: 7)], bottomRow: row) { scene, _ in
-                let rope = try XCTUnwrap(scene.childNode(withName: "//festival-danger-line"))
-                XCTAssertEqual(rope.position.y + CGFloat(BubbleGeometry.radius), CGFloat(BubbleGeometry.lossLine))
-                let sign = try XCTUnwrap(rope.childNode(withName: "//danger-line-caption") as? SKLabelNode)
+    func testLimitAndRackAgreeWithRestoredBoardHeight() throws {
+        for (row, offset, caption) in [(7, 0.0, "Level ends below"), (7, 36.0, "Clear low bubbles!")] {
+            try withTargetPuzzle(targets: [Cell(row: 0, column: 7)], bottomRow: row, rackOffset: offset) { scene, _ in
+                let limit = try XCTUnwrap(scene.childNode(withName: "//festival-danger-line"))
+                XCTAssertEqual(limit.position.y + CGFloat(BubbleGeometry.radius), CGFloat(BubbleGeometry.lossLine))
+                let sign = try XCTUnwrap(limit.childNode(withName: "//danger-line-caption") as? SKLabelNode)
                 XCTAssertEqual(sign.text, caption)
-                XCTAssertLessThan(rope.zPosition, 0)
+                XCTAssertLessThan(limit.zPosition, 0)
+                let rack = try XCTUnwrap(scene.childNode(withName: "//ceiling-rail"))
+                XCTAssertEqual(rack.position.y, -CGFloat(offset))
+                let press = try XCTUnwrap(scene.childNode(withName: "//festival-press"))
+                let counter = try XCTUnwrap(scene.childNode(withName: "//quest-objective"))
+                let bounds = press.calculateAccumulatedFrame()
+                XCTAssertFalse(bounds.intersects(counter.calculateAccumulatedFrame()))
+                XCTAssertEqual(bounds.minY, 717 + rack.position.y + 6 - 3.5, accuracy: 1)
+            }
+        }
+    }
+
+    @MainActor
+    func testFullyLoweredRackStopsCountingTimedDrops() throws {
+        for offset in [BubbleGeometry.maximumCeilingOffset - 1, BubbleGeometry.maximumCeilingOffset] {
+            try withTargetPuzzle(targets: [Cell(row: 0, column: 7)], rackOffset: offset) { scene, profiles in
+                for name in ["level-arrival", "control-tip", "puzzle-coach"] {
+                    scene.childNode(withName: "//\(name)")?.removeFromParent()
+                }
+                for second in 0...60 { scene.update(Double(second)) }
+                scene.setActive(false)
+                let saved = try XCTUnwrap(profiles.makeProgress().checkpoint)
+                XCTAssertEqual(saved.ceilingOffset, BubbleGeometry.maximumCeilingOffset)
+                XCTAssertEqual(saved.timedCeilingDrops, offset < BubbleGeometry.maximumCeilingOffset ? 1 : 0)
             }
         }
     }
@@ -199,6 +223,34 @@ final class FeedbackPresentationTests: XCTestCase {
             XCTAssertNotNil(scene.childNode(withName: "//result-star-rating"))
             XCTAssertNil(scene.childNode(withName: "//result-earned"))
             XCTAssertTrue(profiles.makeProgress().challengeWon(0))
+        }
+    }
+
+    @MainActor
+    func testResumeOlderPuzzleThenFindNextLevelAndSeeItsStarsOnce() throws {
+        try withTargetPuzzle(targets: [Cell(row: 0, column: 3)], level: 11, cleared: 16, start: false) { scene, profiles in
+            scene.handleMenu(["briefing-back"])
+            let saved = try XCTUnwrap(scene.childNode(withName: "//level-11") as? SKShapeNode)
+            let next = try XCTUnwrap(scene.childNode(withName: "//level-16") as? SKShapeNode)
+            XCTAssertTrue(saved.children.contains { ($0 as? SKLabelNode)?.text == "Resume" })
+            XCTAssertTrue(next.children.contains { ($0 as? SKLabelNode)?.text == "Next level" })
+            XCTAssertGreaterThan(saved.lineWidth, next.lineWidth)
+            scene.handleMenu(scene.interactionNames(at: saved.convert(.zero, to: scene)))
+            scene.handleMenu(["briefing-play"])
+            scene.launchShot(angle: 0)
+            scene.setActive(false); scene.setActive(true)
+            XCTAssertNil(profiles.makeProgress().checkpoint)
+            scene.showLevelPage(area: 0)
+            let won = try XCTUnwrap(scene.childNode(withName: "//level-11"))
+            let rating = try XCTUnwrap(won.children.compactMap { $0 as? SKLabelNode }.first { $0.text?.hasSuffix("★") == true })
+            XCTAssertEqual(rating.text, "\(profiles.makeProgress().stars(11))/5 ★")
+            XCTAssertEqual(rating.action(forKey: "reveal-earned-stars") != nil, !FestivalStyle.quiet)
+            let destination = try XCTUnwrap(scene.childNode(withName: "//level-16"))
+            scene.handleMenu(scene.interactionNames(at: destination.convert(.zero, to: scene)))
+            XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
+            scene.handleMenu(["briefing-back"])
+            let revisited = try XCTUnwrap(scene.childNode(withName: "//level-11"))
+            XCTAssertFalse(revisited.children.contains { $0.action(forKey: "reveal-earned-stars") != nil })
         }
     }
 
@@ -401,18 +453,16 @@ final class FeedbackPresentationTests: XCTestCase {
     }
 
     @MainActor
-    func testRescueObjectsStayCenteredAndLeaveMatchingColorVisible() throws {
+    func testRescueBadgesKeepMatchingSymbolVisibleAndStayInsideTheirOwnBubble() throws {
         for kind in [PuzzleObjective.lanterns, .charms, .ceiling] {
             try withTargetPuzzle(targets: [Cell(row: 0, column: 3)], goalKind: kind) { scene, _ in
                 let badge = try XCTUnwrap(scene.childNode(withName: "//puzzle-target") as? SKShapeNode)
-                XCTAssertEqual(badge.position, .zero)
-                XCTAssertEqual(badge.xScale, 1)
-                let object = try XCTUnwrap(badge.childNode(withName: "rescue-object"))
-                XCTAssertEqual(object.position, .zero)
-                let window = try XCTUnwrap(badge.path).boundingBox
-                XCTAssertLessThan(window.width, CGFloat(BubbleGeometry.radius * 2))
-                let rim = try XCTUnwrap(badge.childNode(withName: "target-rim") as? SKShapeNode)
-                XCTAssertEqual(rim.position, .zero)
+                XCTAssertNotNil((badge.parent as? SKSpriteNode)?.texture)
+                XCTAssertNotNil(badge.childNode(withName: "rescue-object"))
+                let distance = hypot(badge.position.x, badge.position.y)
+                let radius = (try XCTUnwrap(badge.path).boundingBox.width + badge.lineWidth) / 2
+                XCTAssertGreaterThan(distance - radius, 6)
+                XCTAssertLessThanOrEqual(distance + radius, CGFloat(BubbleGeometry.radius))
                 scene.launchShot(angle: 0); scene.setActive(false)
                 XCTAssertNotNil(scene.childNode(withName: "//result-objective-icon"))
                 XCTAssertNotNil(scene.childNode(withName: kind == .lanterns ? "//rescue-window" : "//rescue-flight"))

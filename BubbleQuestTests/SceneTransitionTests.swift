@@ -107,6 +107,32 @@ final class SceneTransitionTests: XCTestCase {
     }
 
     @MainActor
+    func testProfileErasureRequiresConfirmationAndCannotRestoreOldBoard() throws {
+        try withScene(configure: { $0.recordVictory(index: 0, score: 200, stars: 1) }) { scene, profiles in
+            scene.showGameMenu()
+            scene.handleMenu(["home"])
+            scene.handleMenu(["profile-picker"])
+            scene.handleMenu(["manage-profile"])
+            scene.handleMenu(["delete-profile"])
+            scene.handleMenu(["erase-back"])
+            XCTAssertNotNil(profiles.makeProgress().checkpoint)
+            XCTAssertNil(scene.childNode(withName: "//reset-progress"))
+            scene.handleMenu(["delete-profile"])
+            var lines = [String]()
+            scene.enumerateChildNodes(withName: "//*") { node, _ in
+                if let text = (node as? SKLabelNode)?.text { lines.append(text) }
+            }
+            XCTAssertTrue(lines.contains(profiles.active.name))
+            XCTAssertTrue(lines.contains("1 level cleared · 1 star"))
+            scene.handleMenu(["confirm-erase-wrong-profile"])
+            XCTAssertNotNil(profiles.makeProgress().checkpoint)
+            scene.handleMenu(["confirm-erase-original"])
+            XCTAssertNotEqual(profiles.active.id, "original")
+            try assertFreshPlayerNavigation(scene, profiles: profiles)
+        }
+    }
+
+    @MainActor
     func testCreatingAnotherPlayerKeepsTheOutgoingPuzzleInItsOwnSave() throws {
         try withScene { scene, profiles in
             scene.launchShot(angle: 0)
@@ -502,7 +528,7 @@ extension FestivalScene {
             return
         }
         let tiles = childNode(withName: "//level-grid")?.children.compactMap { $0 as? SKShapeNode }
-        guard let tile = tiles?.first(where: { $0.name?.hasPrefix("level-") == true && $0.lineWidth == 3 }) else {
+        guard let tile = tiles?.first(where: { $0.name?.hasPrefix("level-") == true && ($0.userData?["isCurrentLevel"] as? Bool) == true }) else {
             XCTFail("Expected a current level in the active profile's level picker", file: file, line: line)
             return
         }

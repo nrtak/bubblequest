@@ -15,6 +15,24 @@ enum FestivalStyle {
     static let shadow = UIColor(red: 0.12, green: 0.16, blue: 0.22, alpha: 0.16)
     static var quiet: Bool { UIAccessibility.isReduceMotionEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled }
 
+    static let controlFont = "AvenirNext-Heavy"
+    static let vermilion = UIColor(red: 0.76, green: 0.22, blue: 0.17, alpha: 1)
+    static let jade = UIColor(red: 0.07, green: 0.40, blue: 0.41, alpha: 1)
+    static let slate = UIColor(red: 0.20, green: 0.25, blue: 0.34, alpha: 1)
+    static let selection = UIColor(red: 1, green: 0.84, blue: 0.53, alpha: 1)
+
+    static func controlRadius(height: CGFloat) -> CGFloat {
+        min(16, height * 0.28)
+    }
+
+    static func finishControl(_ node: SKShapeNode, color: UIColor, selected: Bool = false) {
+        node.fillTexture = nil
+        node.fillColor = color
+        node.strokeColor = selected ? selection : UIColor.white.withAlphaComponent(0.30)
+        node.lineWidth = selected ? 2.5 : 1
+        node.isAntialiased = true
+    }
+
     private static let smooth = texture(wood: false)
     private static let grain = texture(wood: true)
 

@@ -2,6 +2,58 @@ import XCTest
 @testable import BubbleQuest
 
 final class GameProfilesTests: XCTestCase {
+    func testDeletingActiveProfileRemovesPreferencesAndHistoricalBackupsOnlyForThatPlayer() throws {
+        let suite = "ProfileDeleteGuest.\(UUID().uuidString)"
+        let registry = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer { registry.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: folder) }
+        let profiles = GameProfiles(registry: registry, directory: folder, namespace: suite)
+        let original = profiles.active
+        profiles.makeProgress().recordVictory(index: 0, score: 880, stars: 5)
+        let guest = try XCTUnwrap(profiles.create(name: "Ren"))
+        defer { registry.removePersistentDomain(forName: "\(suite).\(guest.id)") }
+        let store = profiles.defaults(for: guest)
+        let progress = profiles.makeProgress()
+        progress.recordVictory(index: 1, score: 500, stars: 4)
+        progress.recordOutcome(index: 1, won: true, shotsRemaining: 2)
+        progress.recordChallenge(0)
+        progress.tutorialSeen = true
+        progress.toggle(.music)
+        store.set(4, forKey: "musicVolume")
+        progress.adventure.synchronize(completedLevels: 5)
+        XCTAssertTrue(profiles.renameActive("Ren Two"))
+        try profiles.deleteActiveProfile()
+        let reopened = GameProfiles(registry: registry, directory: folder, namespace: suite)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [original.fileName])
+        XCTAssertEqual(reopened.active, original)
+        XCTAssertEqual(reopened.makeProgress().totalStars, 5)
+        XCTAssertNil(store.object(forKey: "musicVolume"))
+        XCTAssertFalse(reopened.select(guest.id))
+    }
+
+    func testDeletingLastProfileAlsoClearsOriginalSaveAndStartsFreshAfterRelaunch() throws {
+        let suite = "ProfileDelete.\(UUID().uuidString)"
+        let registry = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer { registry.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: folder) }
+        let profiles = GameProfiles(registry: registry, directory: folder, namespace: suite)
+        registry.set("keep", forKey: "unrelated")
+        profiles.makeProgress().toggle(.contrast)
+        profiles.makeProgress().recordVictory(index: 5, score: 840, stars: 3)
+        XCTAssertTrue(profiles.renameActive("First save"))
+        try profiles.deleteActiveProfile()
+        let reopened = GameProfiles(registry: registry, directory: folder, namespace: suite)
+        defer { registry.removePersistentDomain(forName: "\(suite).\(reopened.active.id)") }
+        XCTAssertEqual(reopened.players.count, 1)
+        XCTAssertNotEqual(reopened.active.id, "original")
+        XCTAssertEqual(reopened.active.name, "Player 1")
+        XCTAssertEqual(reopened.makeProgress().unlockedLevel, 0)
+        XCTAssertNil(registry.object(forKey: "stars-5"))
+        XCTAssertNil(registry.object(forKey: GameSetting.contrast.rawValue))
+        XCTAssertEqual(registry.string(forKey: "unrelated"), "keep")
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+    }
+
     func testExistingSaveAndNewPlayerRemainIndependentAfterReopening() throws {
         let namespace = "ProfileTests.\(UUID().uuidString)"
         let registry = try XCTUnwrap(UserDefaults(suiteName: namespace))

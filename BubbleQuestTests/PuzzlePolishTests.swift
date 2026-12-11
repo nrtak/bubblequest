@@ -82,7 +82,7 @@ final class PuzzlePolishTests: XCTestCase {
         XCTAssertNil(level.retryHint(board: plain, goal: PuzzleGoal(), consecutiveLosses: 1))
         XCTAssertTrue(level.retryHint(board: plain, goal: PuzzleGoal(), consecutiveLosses: 2)!.contains("Bounce"))
         let rescue = PuzzleGoal(kind: .lanterns, targets: [Cell(row: 0, column: 0)])
-        XCTAssertTrue(level.retryHint(board: plain, goal: rescue, consecutiveLosses: 2)!.contains("Only the glowing objects"))
+        XCTAssertTrue(level.retryHint(board: plain, goal: rescue, consecutiveLosses: 2)!.contains("corner badges"))
         let help = level.objectiveHelp(board: plain, goal: rescue)
         XCTAssertFalse(help.contains("Ice rings"))
         XCTAssertFalse(help.contains("Wooden blocks"))

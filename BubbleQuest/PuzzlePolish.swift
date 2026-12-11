@@ -32,7 +32,7 @@ extension GameLevel {
         // Authored event instructions already explain their ice rings.
         if event == nil && !board.armor.isEmpty { parts.append("Ice rings need two matches.") }
         if !board.blockers.isEmpty { parts.append("Wooden blocks can be dropped or bombed.") }
-        parts.append("The ceiling also descends over time after your first shot. Menus pause it.")
+        parts.append("After your first shot, the overhead press pushes the bubbles down over time and every few shots. If the cluster crosses the red line, the level ends. Opening a menu pauses the press.")
         parts.append("Bank-shot matches earn 50 extra points.")
         return parts.joined(separator: " ")
     }
@@ -43,7 +43,7 @@ extension GameLevel {
         if !board.blockers.isEmpty { return "Wooden blocks cannot be matched. Clear their supports or try a bomb." }
         switch goal.kind {
         case .lanterns, .charms:
-            return "Only the glowing objects need rescuing. Drop their supports to free them."
+            return "Look for the corner badges. Match those bubbles or clear their supports to free the objects."
         case .ceiling:
             return "Open one route upward. You only need the marked targets, not every bubble."
         case .clear:

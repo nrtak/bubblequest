@@ -59,14 +59,14 @@ struct GameCheckpoint: Codable {
               (tryStarted != false || (shotsFired ?? 0) == 0),
               score >= 0, (0..<5).contains(currentColor), (0..<5).contains(nextColor),
               (shotBudget ?? shots) >= shots, (shotBudget ?? shots) <= 999,
-              rainbow >= 0, bomb >= 0, (ceilingOffset ?? 0).isFinite, (0...240).contains(ceilingOffset ?? 0), (0...999).contains(shotsFired ?? 0), bag.allSatisfy({ (0..<5).contains($0) }),
+              rainbow >= 0, bomb >= 0, (ceilingOffset ?? 0).isFinite, (0...BubbleGeometry.maximumCeilingOffset).contains(ceilingOffset ?? 0), (0...999).contains(shotsFired ?? 0), bag.allSatisfy({ (0..<5).contains($0) }),
               !bubbles.isEmpty, bubbles.count <= BubbleBoard.capacity else { return nil }
         let timerElapsed = timedCeilingElapsed ?? 0
         let timerDrops = timedCeilingDrops ?? 0
         let levelDefinition = LevelCatalog.level(level)
         guard timerElapsed <= levelDefinition.timedCeilingInterval(balanceVersion: balanceVersion ?? 3),
               (timerElapsed == 0 && timerDrops == 0) || hasStartedTry,
-              (ceilingOffset ?? 0) + 0.000001 >= min(240, Double(timerDrops) * levelDefinition.timedCeilingStep) else { return nil }
+              (ceilingOffset ?? 0) + 0.000001 >= min(BubbleGeometry.maximumCeilingOffset, Double(timerDrops) * levelDefinition.timedCeilingStep) else { return nil }
         var values: [Cell: Int] = [:]
         for item in bubbles {
             let cell = Cell(row: item.row, column: item.column)

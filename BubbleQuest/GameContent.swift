@@ -42,7 +42,7 @@ struct GameLevel {
             threshold += interval - 1 + Int((state >> 32) % 4)
             if threshold <= shotsFired { drops += 1 }
         }
-        return min(240, Double(drops) * step)
+        return min(BubbleGeometry.maximumCeilingOffset, Double(drops) * step)
     }
     var board: BubbleBoard { BubbleBoard(bubbles: initialBubbles, specials: initialSpecials, armor: initialArmor, blockers: initialBlockers) }
     var initialSpecials: [Cell: SpecialBubble] {
@@ -647,6 +647,13 @@ final class GameProgress {
         defaults.set(!enabled(setting), forKey: setting.rawValue)
     }
 
+    // Keep the most recent win until its lantern is actually shown, even across launches.
+    func takeLanternWin(in levels: Range<Int>) -> Int? {
+        guard let index = defaults.object(forKey: "pendingLanternWin") as? Int, levels.contains(index) else { return nil }
+        defaults.removeObject(forKey: "pendingLanternWin")
+        return index
+    }
+
     @discardableResult
     func recordVictory(index: Int, score: Int, stars earned: Int) -> [Companion] {
         guard LevelCatalog.levels.indices.contains(index) else { return [] }
@@ -656,6 +663,7 @@ final class GameProgress {
         let previouslyUnlocked = Set(Companion.all.filter { unlocked($0, completed: completedBefore, legacy: legacy) }.map(\.id))
         defaults.set(max(bestScore(index), score), forKey: "bestScore-\(index)")
         defaults.set(max(previousStars, min(PuzzleRating.maximumStars, max(1, earned))), forKey: "stars-\(index)")
+        defaults.set(index, forKey: "pendingLanternWin")
         defaults.set(max(unlockedLevel, min(LevelCatalog.levels.count - 1, index + 1)), forKey: "unlockedLevel")
         let completedAfter = completedBefore + (previousStars == 0 ? 1 : 0)
         return Companion.all.filter { !previouslyUnlocked.contains($0.id) && unlocked($0, completed: completedAfter, legacy: legacy) }
@@ -743,6 +751,7 @@ enum BubbleGeometry {
     static let ceiling = 688.0
     static let origin = BubblePoint(x: 195, y: 176)
     static let lossLine = 360.0
+    static let maximumCeilingOffset = 240.0
     static let maxAngle = 1.2
     static func bouncePoints(_ flight: BubbleFlight) -> [BubblePoint] {
         flight.bounces

@@ -111,10 +111,15 @@ final class CourtyardRefreshTests: XCTestCase {
         XCTAssertNil(scene.childNode(withName: "//continue-stop"))
         scene.handleMenu(["festival-levels"])
         let grid = try XCTUnwrap(scene.childNode(withName: "//level-grid"))
-        for name in ["home", "area-festival"] {
-            let button = try XCTUnwrap(scene.childNode(withName: "//" + name))
-            XCTAssertLessThan(button.frame.maxY, grid.frame.minY)
-        }
+        let festival = try XCTUnwrap(grid.childNode(withName: "area-festival"))
+        let panel = try XCTUnwrap((grid as? SKShapeNode)?.path)
+        XCTAssertTrue(panel.boundingBox.contains(festival.frame))
+        let tiles = grid.children.filter { $0.name == "locked" || $0.name?.hasPrefix("level-") == true }
+        XCTAssertEqual(tiles.count, 20)
+        for tile in tiles { XCTAssertLessThan(festival.frame.maxY, tile.frame.minY) }
+        XCTAssertTrue(scene.interactionNames(at: festival.convert(.zero, to: scene)).contains("area-festival"))
+        let home = try XCTUnwrap(scene.childNode(withName: "//home"))
+        XCTAssertLessThan(home.frame.maxY, grid.frame.minY)
         scene.handleMenu(["home"])
         XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
     }

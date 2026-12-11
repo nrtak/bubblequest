@@ -54,7 +54,7 @@ final class FestivalGlassHost: UIView {
             self.node = node; fill = node.fillColor; stroke = node.strokeColor
             texture = node.fillTexture; lineWidth = node.lineWidth
             let role = node.userData?["glassRole"] as? String ?? "panel"
-            let tint = role == "light" ? FestivalStyle.cream : role == "primary" ? FestivalStyle.actionCoral : role == "secondary" ? FestivalStyle.teal : FestivalStyle.ink
+            let tint = role == "light" ? FestivalStyle.cream : role == "primary" ? FestivalStyle.vermilion : role == "secondary" ? FestivalStyle.jade : FestivalStyle.ink
             if #available(iOS 26.0, *) {
                 let glass = UIGlassEffect(style: .regular)
                 glass.tintColor = tint.withAlphaComponent(role == "primary" ? 0.86 : 0.68)
@@ -114,7 +114,10 @@ final class FestivalGlassHost: UIView {
         festival?.refreshGlassPresentation()
     }
 
-    @objc private func accessibilityChanged() { festival?.refreshGlassPresentation() }
+    @objc private func accessibilityChanged() {
+        festival?.refreshGlassSettingExplanation()
+        festival?.refreshGlassPresentation()
+    }
 
     /// Restoring source nodes also makes snapshots and the classic switch reversible.
     func reset() {
@@ -170,7 +173,9 @@ final class FestivalGlassHost: UIView {
                 if entry.effect.frame != frame { entry.effect.frame = frame }
                 let scale = entry.effect.frame.height / max(1, local.height)
                 let role = node.userData?["glassRole"] as? String
-                entry.effect.layer.cornerRadius = min(role == "panel" ? 20 * scale : 28 * scale, entry.effect.bounds.height / 2)
+                let radius = role == "primary" || role == "secondary" ? FestivalStyle.controlRadius(height: local.height) : min(role == "panel" ? 20 : 28, local.height / 2)
+                entry.effect.layer.cornerRadius = radius * scale
+                entry.effect.layer.cornerCurve = .continuous
                 entry.effect.layer.zPosition = worldZ(node)
                 entry.effect.isHidden = node.isHidden || !ancestorsVisible(node, stoppingAt: menu)
             }

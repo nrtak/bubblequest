@@ -145,5 +145,16 @@ final class ChallengeVarietyTests: XCTestCase {
         scene.handleMenu(["level-18"])
         XCTAssertNil(scene.childNode(withName: "//level-briefing-card"))
         XCTAssertEqual(progress.checkpoint?.level, 4)
+        progress.recordVictory(index: 39, score: 300, stars: 3)
+        scene.showLevelPage(area: 0)
+        let findNext = try XCTUnwrap(scene.childNode(withName: "//find-next-level"))
+        scene.handleMenu(scene.interactionNames(at: findNext.convert(.zero, to: scene)))
+        XCTAssertNotNil(scene.childNode(withName: "//level-40"))
+        let findSaved = try XCTUnwrap(scene.childNode(withName: "//find-saved-level"))
+        scene.handleMenu(scene.interactionNames(at: findSaved.convert(.zero, to: scene)))
+        XCTAssertNotNil(scene.childNode(withName: "//level-4"))
+        XCTAssertEqual(progress.checkpoint?.level, 4)
+        XCTAssertEqual(profiles.makeProgress().takeLanternWin(in: 20..<40), 39)
+        XCTAssertNil(profiles.makeProgress().takeLanternWin(in: 20..<40))
     }
 }

@@ -7,7 +7,11 @@ enum GameplayHUDLayout {
     static let goalSize = CGSize(width: 286, height: 44)
     static let rescueDestination = CGPoint(x: goalCenter.x - 115, y: goalCenter.y)
     // Temporary hints borrow the title slot, leaving the icon and tally visible.
-    static let feedbackCenter = CGPoint(x: 184, y: goalCenter.y)
+    // Allow for the banner stroke and rescue pulse between the two fixed elements.
+    static let feedbackCenter = CGPoint(x: 187, y: goalCenter.y)
+    static let feedbackWidth: CGFloat = 158
+    static let feedbackTextWidth = feedbackWidth - 12
+    static let rescuePulseScale: CGFloat = 1.06
 }
 
 final class FestivalScene: SKScene {
@@ -1742,11 +1746,11 @@ final class FestivalScene: SKScene {
             else if cleared > 0 { text = "Clear \(cleared) " + (cleared == 1 ? "bubble" : "bubbles") }
             else if !board.armor.isSubset(of: preview.armor) { text = "Crack the ice" }
             else { text = removed.isEmpty ? "Attach here" : "No bubbles cleared" }
-            let outcome = SKShapeNode(rectOf: CGSize(width: 174, height: 27), cornerRadius: 13)
+            let outcome = SKShapeNode(rectOf: CGSize(width: GameplayHUDLayout.feedbackWidth, height: 27), cornerRadius: 13)
             outcome.name = "aim-outcome"; outcome.position = GameplayHUDLayout.feedbackCenter
             outcome.zPosition = 13; outcome.fillColor = FestivalStyle.ink; outcome.strokeColor = .clear
             let words = feedbackText(text, size: 14, at: .zero, parent: outcome, color: .white)
-            words.numberOfLines = 1; fitLabel(words, width: 170)
+            words.numberOfLines = 1; fitLabel(words, width: GameplayHUDLayout.feedbackTextWidth)
             guide.addChild(outcome)
             for cell in removed where board.bubbles[cell] != nil {
                 let highlight = SKShapeNode(circleOfRadius: 19)
@@ -2010,11 +2014,11 @@ final class FestivalScene: SKScene {
         }
         score += result.matched.count * 10 + result.dropped.count * 20
         if !result.dropped.isEmpty && rescued.isEmpty {
-            let cheers = panel(width: 174, height: 30, point: GameplayHUDLayout.feedbackCenter, parent: gameRoot)
+            let cheers = panel(width: GameplayHUDLayout.feedbackWidth, height: 30, point: GameplayHUDLayout.feedbackCenter, parent: gameRoot)
             cheers.name = "drop-feedback"
             cheers.zPosition = 12
             let words = feedbackText("Nice drop! +\(result.dropped.count * 20)", size: 16, at: .zero, parent: cheers, color: .systemYellow)
-            words.numberOfLines = 1; fitLabel(words, width: 158)
+            words.numberOfLines = 1; fitLabel(words, width: GameplayHUDLayout.feedbackTextWidth)
             cheers.run(.sequence([.wait(forDuration: 0.55), .fadeOut(withDuration: 0.35), .removeFromParent()]))
         }
         // One short message per shot keeps rescues, drops and buddy reactions legible.
@@ -3054,8 +3058,8 @@ private extension FestivalScene {
         clearShotFeedback()
         let words = SKLabelNode(fontNamed: "AvenirNext-Bold")
         words.text = text; words.fontSize = 14; words.verticalAlignmentMode = .center
-        fitLabel(words, width: 158)
-        let width = min(174, ceil(words.frame.width) + 16)
+        fitLabel(words, width: GameplayHUDLayout.feedbackTextWidth)
+        let width = min(GameplayHUDLayout.feedbackWidth, ceil(words.frame.width) + 12)
         let note = panel(width: width, height: 32, point: GameplayHUDLayout.feedbackCenter, parent: gameRoot)
         note.name = "character-reaction"; note.zPosition = 14
         note.addChild(words)
@@ -3234,13 +3238,13 @@ private extension FestivalScene {
 
     internal func showTargetFeedback() {
         clearShotFeedback()
-        let banner = SKShapeNode(rectOf: CGSize(width: 174, height: 34), cornerRadius: 17)
+        let banner = SKShapeNode(rectOf: CGSize(width: GameplayHUDLayout.feedbackWidth, height: 34), cornerRadius: 17)
         banner.name = "target-feedback"; banner.position = GameplayHUDLayout.feedbackCenter; banner.zPosition = 15
         banner.fillColor = UIColor(red: 1, green: 0.91, blue: 0.57, alpha: 0.98)
         banner.strokeColor = .white; banner.lineWidth = 2; gameRoot.addChild(banner)
         let title = currentFestivalEvent.map { "\($0.targetNoun(count: 1).capitalized) ready!" } ?? (puzzleGoal.kind == .lanterns ? "Lantern rescued!" : puzzleGoal.kind == .charms ? "Charm collected!" : "Target reached!")
         let words = feedbackText(title, size: 15, at: .zero, parent: banner)
-        words.numberOfLines = 1; fitLabel(words, width: 158)
+        words.numberOfLines = 1; fitLabel(words, width: GameplayHUDLayout.feedbackTextWidth)
         banner.run(.sequence([.wait(forDuration: 0.9), .fadeOut(withDuration: 0.2), .removeFromParent()]))
     }
 
@@ -3490,7 +3494,7 @@ private extension FestivalScene {
         path.addQuadCurve(to: completing ? CGPoint(x: 50, y: 583) : GameplayHUDLayout.rescueDestination, control: CGPoint(x: 52, y: max(710, location.y + 35)))
         icon.run(.sequence([.wait(forDuration: Double(order) * 0.07), .group([.follow(path, asOffset: false, orientToPath: false, duration: 0.48), .scale(to: 0.8, duration: 0.48)]), .run { [weak self] in
             guard !completing else { return }
-            self?.gameRoot.childNode(withName: "target-feedback")?.run(.sequence([.scale(to: 1.06, duration: 0.1), .scale(to: 1, duration: 0.1)]), withKey: "rescue-pulse")
+            self?.gameRoot.childNode(withName: "target-feedback")?.run(.sequence([.scale(to: GameplayHUDLayout.rescuePulseScale, duration: 0.1), .scale(to: 1, duration: 0.1)]), withKey: "rescue-pulse")
         }, .fadeOut(withDuration: 0.1), .removeFromParent()]))
     }
 

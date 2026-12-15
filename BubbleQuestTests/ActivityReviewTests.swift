@@ -91,6 +91,53 @@ final class ActivityReviewTests: XCTestCase {
     }
 
     @MainActor
+    func testResumeKeepsTheParcelOnItsSavedBubble() throws {
+        let target = Cell(row: 0, column: 6)
+        let other = Cell(row: 0, column: 1)
+        try withScene(configure: { progress in
+            let quest = try XCTUnwrap(FestivalQuest.all.first { $0.id == "parcels" })
+            for index in 0..<3 { progress.recordVictory(index: index, score: 100, stars: 1) }
+            progress.adventure.accept(quest, unlockedLevel: progress.unlockedLevel)
+            var play = QuestPlay()
+            play.placeMarkers(for: [quest.id], candidates: [target])
+            let board = BubbleBoard(bubbles: [target: 0, other: 1])
+            progress.save(GameCheckpoint(level: 3, board: board, shots: 8, score: 20, current: 1, next: 0,
+                                         bag: [], rainbow: 1, bomb: 1, play: play, shotsFired: 2, goal: PuzzleGoal()))
+        }) { scene, profiles in
+            scene.handleMenu(["start-continue"])
+            XCTAssertNotNil(scene.childNode(withName: "//swap-bubble"))
+            scene.showGameMenu()
+            let saved = try XCTUnwrap(profiles.makeProgress().checkpoint)
+            XCTAssertEqual(saved.play.markers?["parcels"], target)
+            XCTAssertEqual(saved.shots, 8)
+        }
+    }
+
+    @MainActor
+    func testDailyMenusRefreshAtMidnightWithoutReplacingAnActiveBoard() throws {
+        try withScene(configure: { progress in
+            let puzzle = progress.activities.daily(unlocked: 0)
+            XCTAssertTrue(progress.activities.complete(puzzle, adventure: progress.adventure))
+        }) { scene, _ in
+            scene.handleMenu(["nav-festival"])
+            let tomorrow = Date().addingTimeInterval(86400)
+            XCTAssertEqual(scene.childNode(withName: "//daily-open")?.accessibilityValue, "Reward collected · Play again")
+            XCTAssertTrue(scene.refreshDailyMenuIfNeeded(now: tomorrow))
+            XCTAssertEqual(scene.childNode(withName: "//daily-open")?.accessibilityValue, "Free retries today")
+            scene.handleMenu(["daily-open"])
+            XCTAssertTrue(scene.refreshDailyMenuIfNeeded(now: tomorrow))
+            XCTAssertFalse(scene.refreshDailyMenuIfNeeded(now: tomorrow))
+            // A tap on an outdated card refreshes the card before starting a new puzzle.
+            scene.handleMenu(["daily-play"])
+            XCTAssertNotNil(scene.childNode(withName: "//daily-puzzle-card"))
+            scene.handleMenu(["daily-play"])
+            scene.handleMenu(["briefing-play"])
+            XCTAssertFalse(scene.refreshDailyMenuIfNeeded(now: tomorrow))
+            XCTAssertNotNil(scene.childNode(withName: "//shots-counter"))
+        }
+    }
+
+    @MainActor
     func testDailyLossExplainsTheSamePuzzleAndDoesNotChargeForRetry() throws {
         try withScene(configure: { progress in
             let daily = progress.activities.daily(unlocked: 0)

@@ -25,7 +25,8 @@ final class FestivalClarityTests: XCTestCase {
             XCTAssertEqual(progress.unlockQuestProgress(mei), "Hana's delivery 0/3")
             scene.handleMenu(["start-adventure"])
             XCTAssertNil(scene.childNode(withName: "//courtyard-welcome-explore"))
-            scene.handleMenu(["area-festival"])
+            scene.handleMenu(["home"])
+            scene.handleMenu(["nav-collection"])
             scene.handleMenu(["friends"])
             scene.handleMenu(["friend-mei"])
             XCTAssertNotNil(scene.childNode(withName: "//companion-preview-portrait"))
@@ -72,14 +73,105 @@ final class FestivalClarityTests: XCTestCase {
     }
 
     @MainActor
-    func testNewPlayerCanFindMapTutorialAndControlsWithoutSideQuest() throws {
+    func testPlayUsesAReadyTapAndResumesWithoutSpendingATry() throws {
+        try withScene { scene, progress in
+            let play = try XCTUnwrap(scene.childNode(withName: "//start-continue"))
+            XCTAssertEqual(play.accessibilityLabel, "Play level 1")
+            scene.handleMenu(scene.interactionNames(at: play.convert(.zero, to: scene)))
+            XCTAssertNil(scene.childNode(withName: "//nav-play"))
+            XCTAssertNil(scene.childNode(withName: "//level-grid"))
+            XCTAssertNil(scene.childNode(withName: "//tutorial-next"))
+            let initial = try XCTUnwrap(progress.checkpoint)
+            XCTAssertEqual(initial.level, 0)
+            XCTAssertNotNil(scene.childNode(withName: "//goal-title"))
+            scene.showObjectives()
+            XCTAssertFalse(scene.consumeReadyTap())
+            scene.handleMenu(["objective-close"])
+            scene.launchShot(angle: 0)
+            XCTAssertNil(scene.childNode(withName: "//flying-bubble"))
+            scene.showGameMenu()
+            XCTAssertFalse(scene.consumeReadyTap())
+            scene.handleMenu(["game-resume"])
+            XCTAssertFalse(try XCTUnwrap(scene.childNode(withName: "//puzzle-coach")).isHidden)
+            scene.launchShot(angle: 0)
+            XCTAssertNil(scene.childNode(withName: "//flying-bubble"))
+            XCTAssertTrue(scene.consumeReadyTap())
+            XCTAssertFalse(scene.consumeReadyTap())
+            XCTAssertEqual(progress.lives(for: 0).available, 5)
+            XCTAssertEqual(progress.checkpoint?.shots, initial.shots)
+            scene.showGameMenu()
+            scene.handleMenu(["game-map"])
+            scene.handleMenu(["home"])
+            XCTAssertEqual(scene.childNode(withName: "//start-continue")?.accessibilityLabel, "Resume level 1")
+            scene.handleMenu(["start-continue"])
+            let resumed = try XCTUnwrap(progress.checkpoint)
+            XCTAssertEqual(resumed.layoutSeed, initial.layoutSeed)
+            XCTAssertEqual(resumed.board?.bubbles, initial.board?.bubbles)
+            XCTAssertEqual(resumed.shots, initial.shots)
+            XCTAssertFalse(resumed.hasStartedTry)
+        }
+    }
+
+    @MainActor
+    func testTabsAndDetailsReturnToTheRightDestinationWithoutStartingAPuzzle() throws {
+        try withScene { scene, progress in
+            func tap(_ name: String) throws {
+                let target = try XCTUnwrap(scene.childNode(withName: "//" + name))
+                let hits = scene.interactionNames(at: target.convert(.zero, to: scene))
+                XCTAssertTrue(hits.contains(name), name)
+                scene.handleMenu(hits)
+            }
+            try tap("nav-festival")
+            XCTAssertNotNil(scene.childNode(withName: "//neighbors"))
+            XCTAssertNil(scene.childNode(withName: "//festival-quests"))
+            try tap("daily-open")
+            XCTAssertNil(scene.childNode(withName: "//nav-collection"))
+            try tap("activity-back")
+            try tap("open-wheel")
+            try tap("quest-back")
+            XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
+            try tap("nav-collection")
+            for (action, back) in [("friends", "map-buddies-close"), ("album-open", "album-back"), ("garden-open", "activity-back")] {
+                try tap(action)
+                XCTAssertNil(scene.childNode(withName: "//nav-collection"))
+                try tap(back)
+                XCTAssertNotNil(scene.childNode(withName: "//collection-buddy"))
+            }
+            try tap("nav-play")
+            XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
+            XCTAssertNil(progress.checkpoint)
+        }
+    }
+
+    @MainActor
+    func testCollectionKeepsNaturalCharacterProportionsAboveTheActions() throws {
+        try withScene { scene, _ in
+            scene.handleMenu(["nav-collection"])
+            let row = try XCTUnwrap(scene.childNode(withName: "//friends"))
+            let buddy = try XCTUnwrap(scene.childNode(withName: "//collection-buddy") as? SKSpriteNode)
+            let friend = try XCTUnwrap(scene.childNode(withName: "//collection-friend") as? SKSpriteNode)
+            for pose in [buddy, friend] {
+                let source = try XCTUnwrap(pose.texture).size()
+                XCTAssertEqual(pose.frame.width / pose.frame.height, source.width / source.height, accuracy: 0.001)
+                XCTAssertGreaterThan(pose.frame.minY, row.frame.maxY)
+                XCTAssertLessThan(pose.frame.maxY, 648)
+                XCTAssertTrue(CGRect(origin: .zero, size: scene.size).contains(pose.frame))
+            }
+            XCTAssertLessThan(buddy.frame.height, friend.frame.height)
+            XCTAssertEqual(buddy.frame.minY, friend.frame.minY, accuracy: 0.01)
+        }
+    }
+
+    @MainActor
+    func testNewPlayerCanFindLevelsAndOnBoardInstructionsWithoutSideQuest() throws {
         try withScene { scene, progress in
             XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
-            scene.handleMenu(["start-continue"])
+            scene.handleMenu(["all-levels"])
             XCTAssertNotNil(scene.childNode(withName: "//level-0"))
             XCTAssertTrue(FestivalQuest.all.allSatisfy { !progress.adventure.available($0, unlockedLevel: 0) })
             scene.handleMenu(["level-0"]); scene.handleMenu(["briefing-play"])
-            XCTAssertNotNil(scene.childNode(withName: "//tutorial-next"))
+            XCTAssertNil(scene.childNode(withName: "//tutorial-next"))
+            XCTAssertNotNil(scene.childNode(withName: "//puzzle-coach"))
             XCTAssertNotNil(scene.childNode(withName: "//game-menu"))
             XCTAssertNotNil(scene.childNode(withName: "//shots-counter"))
             XCTAssertNotNil(scene.childNode(withName: "//quest-objective"))

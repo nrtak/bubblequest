@@ -13,7 +13,7 @@ final class VisualPolishTests: XCTestCase {
             var seen = Set<String>()
             for level in LevelCatalog.levels where seen.insert(level.gameplayBackground).inserted {
                 if seen.count == 1 {
-                    scene.handleMenu(["start-continue"])
+                    scene.handleMenu(["all-levels"])
                 } else {
                     scene.showGameMenu()
                     scene.handleMenu(["game-map"])
@@ -212,9 +212,10 @@ final class VisualPolishTests: XCTestCase {
                 let profile = try XCTUnwrap(scene.childNode(withName: "//profile-picker"))
                 let settings = try XCTUnwrap(scene.childNode(withName: "//settings"))
                 XCTAssertGreaterThan(sceneFrame(mark, in: scene).minY, sceneFrame(resume, in: scene).maxY + 20)
-                XCTAssertGreaterThan(sceneFrame(resume, in: scene).minY, sceneFrame(profile, in: scene).maxY + 20)
-                XCTAssertGreaterThan(sceneFrame(profile, in: scene).minY, sceneFrame(settings, in: scene).maxY + 20)
-                let top = scene.convertPoint(toView: CGPoint(x: 195, y: sceneFrame(mark, in: scene).maxY)).y
+                XCTAssertGreaterThan(sceneFrame(profile, in: scene).minY, sceneFrame(mark, in: scene).maxY + 12)
+                XCTAssertLessThan(sceneFrame(profile, in: scene).maxX, sceneFrame(settings, in: scene).minX)
+                XCTAssertEqual(profile.position.y, settings.position.y)
+                let top = scene.convertPoint(toView: CGPoint(x: 195, y: sceneFrame(settings, in: scene).maxY)).y
                 XCTAssertGreaterThanOrEqual(top + 0.01, topInset + 6, "Allow subpixel conversion rounding")
                 scene.closeMenu()
                 XCTAssertNil(scene.childNode(withName: "//quest-objective"))

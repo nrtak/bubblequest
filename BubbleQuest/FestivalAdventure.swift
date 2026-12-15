@@ -77,6 +77,32 @@ struct QuestPlay: Codable {
     var dropped = 0
     var colors: Set<Int> = []
     var collected: Set<String> = []
+    // Older checkpoints have no positions. Keep their original placement rule.
+    private(set) var markers: [String: Cell]? = nil
+
+    mutating func placeMarkers(for quests: [String], candidates: [Cell]) {
+        let active = quests.filter { !collected.contains($0) }
+        var available = Set(candidates)
+        var placed: [String: Cell] = [:]
+        // Reserve existing targets before assigning newly accepted quests.
+        for id in active {
+            if let cell = markers?[id], available.remove(cell) != nil { placed[id] = cell }
+        }
+        for id in active where placed[id] == nil {
+            guard let cell = candidates.first(where: { available.contains($0) }) else { break }
+            placed[id] = cell
+            available.remove(cell)
+        }
+        markers = placed.isEmpty ? nil : placed
+    }
+
+    mutating func collectMarkers(at removed: Set<Cell>) {
+        guard let placed = markers else { return }
+        for (id, cell) in placed where removed.contains(cell) {
+            collected.insert(id)
+            markers?.removeValue(forKey: id)
+        }
+    }
 }
 
 enum FestivalPrize: String, Codable, CaseIterable {

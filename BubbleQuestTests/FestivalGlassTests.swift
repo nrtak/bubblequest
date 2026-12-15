@@ -37,20 +37,20 @@ final class FestivalGlassTests: XCTestCase {
     func testNativeGlassDoesNotReplaceSharpTextOrExistingTouchTargets() throws {
         try withHost { scene, host, _ in
             XCTAssertTrue(host.isPresentingGlass)
-            XCTAssertEqual(host.surfaceCount, 3, "Profile, Resume and Settings")
+            XCTAssertEqual(host.surfaceCount, 4, "Profile, Settings, progress card and Play")
             XCTAssertEqual(host.artworkCount, 1)
             let panel = try XCTUnwrap(scene.childNode(withName: "//start-continue") as? SKShapeNode)
             XCTAssertEqual(panel.fillColor.cgColor.alpha, 0)
             XCTAssertNotNil(scene.childNode(withName: "//welcome-player") as? SKLabelNode)
             XCTAssertNotNil(scene.childNode(withName: "//title-illustration") as? SKSpriteNode)
-            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 195, y: 362)).contains("profile-picker"))
-            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 62, y: 100)).contains("settings"))
-            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 195, y: 480)).contains("start-continue"))
+            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 109, y: 748)).contains("profile-picker"))
+            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 343, y: 748)).contains("settings"))
+            XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 195, y: 270)).contains("start-continue"))
             XCTAssertTrue(host.subviews.last === host.spriteView)
             let hit = host.hitTest(CGPoint(x: 195, y: 434), with: nil)
             XCTAssertTrue(hit === host.spriteView || hit?.isDescendant(of: host.spriteView) == true)
             let native = host.subviews.flatMap(\.subviews).compactMap { $0 as? UIVisualEffectView }
-            XCTAssertEqual(native.count, 3)
+            XCTAssertEqual(native.count, 4)
             if #available(iOS 26.0, *) { XCTAssertTrue(native.allSatisfy { $0.effect is UIGlassEffect }) }
             else { XCTAssertTrue(native.allSatisfy { $0.effect is UIBlurEffect }) }
             scene.refreshGlassPresentation()

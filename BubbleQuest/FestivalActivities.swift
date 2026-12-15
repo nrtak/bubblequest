@@ -101,6 +101,8 @@ final class FestivalActivities {
         guard state.daily == puzzle else { return }
         state.checkpoint = nil; save()
     }
+    // Browsing Festival should not select a puzzle or replace a checkpoint.
+    func hasDailyReward(on date: Date) -> Bool { state.rewardedDays.contains(DailyFestivalPuzzle.dayKey(date)) }
     func completed(_ puzzle: DailyFestivalPuzzle) -> Bool { state.rewardedDays.contains(puzzle.day) }
     @discardableResult
     func complete(_ puzzle: DailyFestivalPuzzle, adventure: AdventureProgress) -> Bool {

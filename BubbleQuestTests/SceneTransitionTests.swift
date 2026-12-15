@@ -88,17 +88,17 @@ final class SceneTransitionTests: XCTestCase {
         XCTAssertNotNil(scene.childNode(withName: "//settings"))
         XCTAssertNil(scene.childNode(withName: "//map-route"))
         XCTAssertNil(scene.childNode(withName: "//players"))
-        scene.handleMenu(["start-continue"])
+        scene.handleMenu(["all-levels"])
         let grid = try XCTUnwrap(scene.childNode(withName: "//level-grid"))
         XCTAssertNotNil(grid.childNode(withName: "level-0"))
         XCTAssertEqual(grid.children.filter { $0.name == "locked" }.count, 19)
         XCTAssertNil(scene.childNode(withName: "//map-route"))
         scene.handleMenu(["home"])
-        scene.handleMenu(["start-continue"]); scene.handleMenu(["area-festival"])
+        scene.handleMenu(["all-levels"]); scene.handleMenu(["area-festival"])
         XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
-        XCTAssertEqual(scene.childNode(withName: "//daily-open")?.position, CGPoint(x: 195, y: 218))
+        XCTAssertEqual(scene.childNode(withName: "//daily-open")?.position, CGPoint(x: 195, y: 271))
         XCTAssertNil(scene.childNode(withName: "//map-extras"))
-        scene.handleMenu(["festival-levels"]); scene.handleMenu(["home"])
+        scene.handleMenu(["nav-play"])
         XCTAssertNil(scene.childNode(withName: "//title-levels"))
         XCTAssertNil(scene.childNode(withName: "//title-visit"))
         XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
@@ -167,18 +167,18 @@ final class SceneTransitionTests: XCTestCase {
     }
 
     @MainActor
-    func testLongNamesWrapAndPlayerCardsShowSavedPuzzle() throws {
+    func testProfileChipShortensLongNamesAndPlayerCardsShowSavedPuzzle() throws {
         try withScene { scene, profiles in
             XCTAssertTrue(profiles.renameActive(String(repeating: "W", count: 24)))
             profiles.makeProgress().recordVictory(index: 49, score: 100, stars: 1)
             scene.handleMenu(["home"])
             let welcome = try XCTUnwrap(scene.childNode(withName: "//welcome-player") as? SKLabelNode)
-            XCTAssertEqual(welcome.numberOfLines, 2)
+            XCTAssertTrue(welcome.text?.hasSuffix("…") == true)
             let profile = try XCTUnwrap(welcome.parent as? SKShapeNode)
-            let chevron = try XCTUnwrap(profile.children.compactMap { $0 as? SKSpriteNode }.first)
+            let chevron = try XCTUnwrap(profile.children.compactMap { $0 as? SKSpriteNode }.last)
             XCTAssertLessThan(welcome.frame.maxX, chevron.frame.minX)
             XCTAssertTrue(try XCTUnwrap(profile.path).boundingBox.contains(welcome.frame))
-            XCTAssertEqual(welcome.lineBreakMode, .byCharWrapping)
+            XCTAssertTrue(profile.accessibilityLabel?.contains(profiles.active.name) == true)
             let shortcut = scene.interactionNames(at: welcome.convert(.zero, to: scene))
             XCTAssertTrue(shortcut.contains("profile-picker"))
             XCTAssertFalse(shortcut.contains("start-continue"))
@@ -244,7 +244,7 @@ final class SceneTransitionTests: XCTestCase {
                 XCTAssertTrue(scene.interactionNames(at: edge).contains(name), "Expanded nested target: \(name)")
             }
             scene.handleMenu(["area-festival"])
-            scene.handleMenu(["festival-extras"])
+            scene.handleMenu(["nav-collection"])
             for name in ["friends", "album-open"] {
                 let control = try XCTUnwrap(scene.childNode(withName: "//" + name))
                 let edge = control.convert(CGPoint(x: 0, y: -27), to: scene)
@@ -267,7 +267,7 @@ final class SceneTransitionTests: XCTestCase {
                 scene.handleMenu(names)
             }
             try tap("area-festival")
-            try tap("festival-extras")
+            try tap("nav-collection")
             try tap("album-open")
             try tap("album-tab-replay")
             XCTAssertNil(scene.childNode(withName: "//album-prev"))
@@ -325,7 +325,7 @@ final class SceneTransitionTests: XCTestCase {
         XCTAssertNil(first.childNode(withName: "//swap-bubble"), "Home should not load a puzzle")
         try assertFreshPlayerNavigation(first, profiles: profiles)
         first.openCurrentPuzzleFromWelcome(); first.handleMenu(["briefing-play"])
-        XCTAssertNotNil(first.childNode(withName: "//tutorial-next"))
+        XCTAssertNotNil(first.childNode(withName: "//puzzle-coach"))
         first.setActive(false)
         let saved = try XCTUnwrap(profiles.makeProgress().checkpoint)
         let reopened = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
@@ -335,7 +335,7 @@ final class SceneTransitionTests: XCTestCase {
         XCTAssertNotNil(reopened.childNode(withName: "//start-continue"))
         XCTAssertNil(reopened.childNode(withName: "//map-route"))
         reopened.openCurrentPuzzleFromWelcome(); reopened.handleMenu(["briefing-play"])
-        XCTAssertNotNil(reopened.childNode(withName: "//tutorial-next"))
+        XCTAssertNotNil(reopened.childNode(withName: "//puzzle-coach"))
         XCTAssertFalse(profiles.makeProgress().tutorialSeen)
         XCTAssertEqual(profiles.makeProgress().checkpoint?.layoutSeed, saved.layoutSeed)
         XCTAssertEqual(profiles.makeProgress().checkpoint?.board?.bubbles, saved.board?.bubbles)
@@ -525,7 +525,7 @@ final class SceneTransitionTests: XCTestCase {
 @MainActor
 extension FestivalScene {
     func openCurrentPuzzleFromWelcome(file: StaticString = #filePath, line: UInt = #line) {
-        if childNode(withName: "//start-continue") != nil { handleMenu(["start-continue"]) }
+        if childNode(withName: "//start-continue") != nil { handleMenu(["all-levels"]) }
         if let challenge = childNode(withName: "//resume-challenge") {
             handleMenu(interactionNames(at: challenge.convert(.zero, to: self)))
             return

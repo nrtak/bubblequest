@@ -2,6 +2,23 @@ import XCTest
 @testable import BubbleQuest
 
 final class AdventureTests: XCTestCase {
+    func testQuestMarkersStayOnTheirOriginalBubblesAfterReload() throws {
+        let oldSave = Data(#"{"bounces":0,"dropped":0,"colors":[],"collected":[]}"#.utf8)
+        var play = try JSONDecoder().decode(QuestPlay.self, from: oldSave)
+        let original = Cell(row: 3, column: 1)
+        let attached = Cell(row: 4, column: 0)
+        play.placeMarkers(for: ["lanterns"], candidates: [original])
+        var resumed = try JSONDecoder().decode(QuestPlay.self, from: JSONEncoder().encode(play))
+        resumed.placeMarkers(for: ["other", "lanterns"], candidates: [attached, original])
+        XCTAssertEqual(resumed.markers?["lanterns"], original)
+        XCTAssertEqual(resumed.markers?["other"], attached)
+        resumed.collectMarkers(at: [original])
+        XCTAssertEqual(resumed.collected, ["lanterns"])
+        resumed.placeMarkers(for: ["lanterns", "other"], candidates: [attached])
+        XCTAssertNil(resumed.markers?["lanterns"])
+        XCTAssertEqual(resumed.markers?["other"], attached)
+    }
+
     func testBuddyWelcomeSurvivesInterruptionAndSoundShortcutPersists() {
         let suite = "BubbleQuestWelcome-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

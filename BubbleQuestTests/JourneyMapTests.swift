@@ -117,10 +117,11 @@ final class JourneyMapTests: XCTestCase {
             let button = try XCTUnwrap(scene.childNode(withName: "//" + name))
             scene.handleMenu(scene.interactionNames(at: button.convert(.zero, to: scene)))
         }
-        try tap("start-continue")
+        try tap("all-levels")
         try tap("area-festival")
         XCTAssertNil(scene.childNode(withName: "//map-extras"))
-        try tap("festival-levels")
+        try tap("nav-play")
+        try tap("all-levels")
         try tap("level-6")
         try tap("briefing-back")
         XCTAssertNotNil(scene.childNode(withName: "//level-grid"))

@@ -266,10 +266,10 @@ final class SceneTransitionTests: XCTestCase {
                 XCTAssertTrue(names.contains(name))
                 scene.handleMenu(names)
             }
-            try tap("area-festival")
-            try tap("nav-collection")
-            try tap("album-open")
-            try tap("album-tab-replay")
+            try tap("replay-open")
+            XCTAssertNotNil(scene.childNode(withName: "//open-challenge"))
+            try tap("open-challenge")
+            try tap("challenge-back")
             XCTAssertNil(scene.childNode(withName: "//album-prev"))
             XCTAssertNotNil(scene.childNode(withName: "//level-9"))
             XCTAssertNil(scene.childNode(withName: "//level-10"))
@@ -279,6 +279,8 @@ final class SceneTransitionTests: XCTestCase {
             XCTAssertNotNil(scene.childNode(withName: "//level-19"))
             try tap("album-next")
             XCTAssertNotNil(scene.childNode(withName: "//level-20"))
+            XCTAssertNil(scene.childNode(withName: "//level-22"))
+            XCTAssertNil(scene.childNode(withName: "//open-challenge"))
             XCTAssertNil(scene.childNode(withName: "//album-next"))
             try tap("album-prev")
             XCTAssertNotNil(scene.childNode(withName: "//level-10"))
@@ -439,7 +441,7 @@ final class SceneTransitionTests: XCTestCase {
         try withScene { scene, profiles in
             let selected = profiles.makeProgress().selected(.human).id
             scene.handleMenu(["start-adventure"]); scene.handleMenu(["friends"])
-            scene.handleMenu(["friends-page"])
+            scene.handleMenu(["team-guides"])
             for id in ["haru", "mei"] {
                 XCTAssertNotNil(scene.childNode(withName: "//friend-" + id))
                 scene.handleMenu(["friend-" + id])
@@ -459,11 +461,13 @@ final class SceneTransitionTests: XCTestCase {
         try withScene { scene, profiles in
             for level in 0..<20 { profiles.makeProgress().recordVictory(index: level, score: 100, stars: 1) }
             scene.handleMenu(["start-adventure"]); scene.handleMenu(["friends"])
+            scene.handleMenu(["team-helpers"])
             scene.handleMenu(["friend-white-shiba"])
             XCTAssertEqual(profiles.makeProgress().selected(.animal).id, "white-shiba")
             XCTAssertNotEqual(profiles.makeProgress().pendingBuddy?.id, "white-shiba")
-            scene.handleMenu(["friends-page"])
+            scene.handleMenu(["team-guides"])
             scene.handleMenu(["friend-haru"])
+            XCTAssertEqual(profiles.makeProgress().selected(.animal).id, "white-shiba")
             XCTAssertEqual(profiles.makeProgress().selected(.human).id, "haru")
             XCTAssertNil(profiles.makeProgress().pendingBuddy)
         }

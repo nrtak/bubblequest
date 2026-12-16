@@ -75,18 +75,20 @@ enum FestivalCelebration: Int, CaseIterable {
         case .fireworks: return "sparkles"
         }
     }
-    var souvenir: String {
-        switch self {
-        case .petals: return "Blossom charm"
-        case .lanterns: return "Paper lantern"
-        case .water: return "River pebble"
-        case .leaves: return "Tea-leaf bookmark"
-        case .fireworks: return "Festival ribbon"
-        }
-    }
 }
 
 enum BuddyPersonality {
+    enum Celebration { case wag, perkUp, doubleHop, splash }
+
+    static func celebration(id: String, dropped: Int, bankMatch: Bool, foundItem: Bool,
+                            waterMatch: Bool) -> Celebration? {
+        if id.contains("shiba") && dropped >= 5 { return .wag }
+        if id == "calico" && foundItem { return .perkUp }
+        if id.contains("rabbit") && bankMatch { return .doubleHop }
+        if id == "river-otter" && waterMatch { return .splash }
+        return nil
+    }
+
     enum Reaction { case bank, drop, low }
     static func cheer(id: String, event: Reaction) -> String {
         switch event {

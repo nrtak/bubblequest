@@ -2,7 +2,7 @@ import Foundation
 
 enum FestivalMenuTargets {
     static func buddies(_ names: [String]) -> [String] {
-        let controls: Set<String> = ["home", "map-buddies-close", "friends-page", "accessories"]
+        let controls: Set<String> = ["home", "map-buddies-close", "team-guides", "team-helpers", "accessories"]
         return names.filter { controls.contains($0) || $0.hasPrefix("friend-") }
     }
 }
@@ -364,8 +364,8 @@ struct Companion {
     let unlockAfter: Int
     var unlockQuest: String? = nil
     var unlockDescription: String {
-        if let id = unlockQuest, let quest = FestivalQuest.all.first(where: { $0.id == id }) { return "Area \(unlockAfter / LevelCatalog.levelsPerArea) + \(quest.title)" }
-        return "Clear area \(max(1, unlockAfter / LevelCatalog.levelsPerArea))"
+        if let id = unlockQuest, let quest = FestivalQuest.all.first(where: { $0.id == id }) { return "\(unlockAfter) levels + \(quest.title)" }
+        return "Clear \(unlockAfter) different levels"
     }
 
     static let all = [
@@ -588,7 +588,7 @@ final class GameProgress {
         guard LevelCatalog.areas.indices.contains(area) else { return [] }
         let medals = collection.medals
         return (area * LevelCatalog.levelsPerArea..<(area + 1) * LevelCatalog.levelsPerArea).filter { index in
-            guard index <= unlockedLevel else { return false }
+            guard index <= unlockedLevel, stars(index) > 0 else { return false }
             switch filter {
             case .all: return true
             case .stars: return stars(index) < PuzzleRating.maximumStars
@@ -690,10 +690,8 @@ final class GameProgress {
 
     func unlockLevelProgress(_ companion: Companion) -> String {
         if unlocked(companion) { return "Unlocked ✓" }
-        let end = companion.unlockAfter
-        let start = max(0, end - LevelCatalog.levelsPerArea)
-        let cleared = (start..<end).filter { stars($0) > 0 }.count
-        return "\(cleared)/\(end - start) area levels"
+        let target = companion.unlockAfter
+        return "\(min(completedCount, target))/\(target) levels"
     }
 
     func unlockQuestProgress(_ companion: Companion) -> String? {

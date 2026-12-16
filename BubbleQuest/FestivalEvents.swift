@@ -153,3 +153,102 @@ enum FestivalEvent: String, CaseIterable {
         return title + (bubblesLeft > 0 ? "\nOther bubbles didn't need clearing." : "")
     }
 }
+
+/// A destination can reuse a puzzle layout without inheriting another town's story.
+/// Keep this separate from FestivalEvent so checkpoint targets and colors never change.
+struct FestivalMission {
+    let objective: PuzzleObjective
+    let mission: String
+    let hudTitle: String
+    let targetSymbol: String
+    let retryTip: String
+    let instruction: String
+    private let noun: String
+    private let payoff: String
+    private let classic: FestivalEvent?
+
+    init(event: FestivalEvent, level: Int) {
+        objective = event.objective
+        let local: (noun: String, symbol: String, title: String, payoff: String)?
+        switch level / LevelCatalog.levelsPerArea {
+        case 5: local = ("boat", "sailboat.fill", "Launch the boats", "The boats are sailing downriver!")
+        case 6: local = ("teacup", "cup.and.saucer.fill", "Set out the teacups", "Tea is served for our guests!")
+        case 7: local = ("kite", "diamond.fill", "Release the kites", "The kites are soaring over the coast!")
+        case 8: local = ("lantern", "lightbulb.fill", "Light the lake", "Lanterns are glowing on the lake!")
+        case 9: local = ("banner", "flag.fill", "Raise the banners", "The banners point the way to the fair!")
+        case 10: local = ("fan", "fanblades.fill", "Open the fans", "The fans are open. Let the Grand Festival begin!")
+        default: local = nil
+        }
+        if let local, FestivalEvent.forLevel(level) == event {
+            classic = nil
+            mission = local.title
+            hudTitle = local.title
+            targetSymbol = local.symbol
+            noun = local.noun
+            payoff = local.payoff
+            switch event {
+            case .picnic: retryTip = "Pop the supports to drop the \(local.noun)s."
+            case .parade: retryTip = "Bounce around the blocks to reach the \(local.noun)s."
+            default: retryTip = event.retryTip
+            }
+            let ice = event.armor.isEmpty ? "" : " Ice rings need two matches."
+            instruction = "Free all four marked \(local.noun)s by matching or dropping their bubbles. " + retryTip + ice
+        } else {
+            classic = event
+            mission = event.mission
+            targetSymbol = event.targetSymbol
+            noun = event.targetNoun(count: 1)
+            payoff = event.completionSummary(bubblesLeft: 0)
+            instruction = event.instruction
+            retryTip = event.retryTip
+            switch event {
+            case .market: hudTitle = "Open the market"
+            case .parade: hudTitle = "Reach the flags"
+            case .lanternWalk: hudTitle = "Light the lanterns"
+            case .picnic: hudTitle = "Drop the baskets"
+            case .fireworks: hudTitle = "Launch fireworks"
+            }
+        }
+    }
+
+    /// The tenth puzzle already has marked ceiling bubbles. Give those same
+    /// targets the objects the resident needs at this stage of construction.
+    init?(midpoint level: Int, goal: PuzzleGoal) {
+        guard level >= 0, level % LevelCatalog.levelsPerArea == 9, goal.kind == .ceiling,
+              let project = FestivalProject.forArea(level / LevelCatalog.levelsPerArea) else { return nil }
+        classic = nil
+        objective = .ceiling
+        let item: (String, String)
+        switch project.keepsake {
+        case .blossom: item = ("parcel", "shippingbox.fill")
+        case .pinwheel: item = ("pinwheel", "fanblades.fill")
+        case .lantern: item = ("lantern", "lightbulb.fill")
+        case .basket: item = ("basket", "basket.fill")
+        case .spark: item = ("spark", "sparkles")
+        case .boat: item = ("boat", "sailboat.fill")
+        case .tea: item = ("teacup", "cup.and.saucer.fill")
+        case .kite: item = ("kite", "diamond.fill")
+        case .moon: item = ("lantern", "lightbulb.fill")
+        case .flag: item = ("banner", "flag.fill")
+        case .fan: item = ("fan", "fan.fill")
+        }
+        noun = item.0
+        targetSymbol = item.1
+        mission = "Free the \(item.0)s"
+        hudTitle = mission
+        retryTip = "Open a path to the marked \(item.0)s in the top row."
+        instruction = "Match or drop the bubbles with little \(item.0) badges. Other bubbles can stay."
+        payoff = "All \(goal.total) \(item.0)s are ready!"
+    }
+
+    func targetNoun(count: Int) -> String { noun + (count == 1 ? "" : "s") }
+
+    func progressText(goal: PuzzleGoal, bubblesLeft: Int) -> String {
+        if objective == .clear { return "\(mission) • \(bubblesLeft) \(targetNoun(count: bubblesLeft)) left" }
+        return "\(mission) \(goal.total - goal.remaining.count)/\(goal.total)"
+    }
+
+    func completionSummary(bubblesLeft: Int) -> String {
+        classic?.completionSummary(bubblesLeft: bubblesLeft) ?? payoff
+    }
+}

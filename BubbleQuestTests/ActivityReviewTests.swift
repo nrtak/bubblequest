@@ -81,11 +81,16 @@ final class ActivityReviewTests: XCTestCase {
             XCTAssertNotNil(scene.childNode(withName: "//quest-garden"))
             scene.handleMenu(["quest-garden"])
             XCTAssertNotNil(scene.childNode(withName: "//garden-plots"))
-            scene.handleMenu(["garden-next"]); scene.handleMenu(["garden-slot-0"])
+            scene.handleMenu(["garden-slot-0"])
             let restored = profiles.makeProgress()
             XCTAssertEqual(restored.activities.decoration(at: 0), .bunting)
+            XCTAssertFalse(restored.adventure.wheelPrizes.contains(.lanternColors))
+            XCTAssertEqual(restored.adventure.wheelWeight(.lanternColors), 0)
             XCTAssertEqual(restored.adventure.style(quest), 2)
             scene.handleMenu(["activity-back"])
+            let flag = try XCTUnwrap(scene.childNode(withName: "//festival-decoration-0"))
+            XCTAssertEqual(flag.accessibilityLabel, GardenDecoration.bunting.title)
+            XCTAssertNil(scene.childNode(withName: "//festival-decoration-1"))
             XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
         }
     }

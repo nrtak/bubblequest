@@ -27,10 +27,11 @@ extension GameLevel {
         canUseBomb ? "Pop the bubbles holding up wooden blocks or use a Bomb." : "Pop the bubbles holding up wooden blocks to drop them."
     }
 
-    func objectiveHelp(board: BubbleBoard, goal: PuzzleGoal, event: FestivalEvent? = nil, canUseBomb: Bool = true) -> String {
-        var parts = [event?.instruction ?? goal.kind.instruction]
+    func objectiveHelp(board: BubbleBoard, goal: PuzzleGoal, event: FestivalEvent? = nil, theme: FestivalMission? = nil, canUseBomb: Bool = true) -> String {
+        let mission = theme ?? event.map { FestivalMission(event: $0, level: index) }
+        var parts = [mission?.instruction ?? goal.kind.instruction]
         if goal.kind != .clear {
-            let noun = event?.targetNoun(count: goal.total) ?? goal.kind.targetNoun(count: goal.total)
+            let noun = mission?.targetNoun(count: goal.total) ?? goal.kind.targetNoun(count: goal.total)
             parts.append("\(goal.remaining.count) of \(goal.total) \(noun) left.")
         }
         // Authored event instructions already explain their ice rings.

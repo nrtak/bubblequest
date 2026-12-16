@@ -202,7 +202,12 @@ final class PuzzlePolishTests: XCTestCase {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
+        let progress = profiles.makeProgress()
+        for index in 0..<20 { progress.recordVictory(index: index, score: 100, stars: 1) }
         scene.handleMenu(["album-open"])
+        scene.handleMenu(["album-souvenir-0"])
+        let source = try XCTUnwrap(scene.childNode(withName: "//album-source") as? SKLabelNode)
+        XCTAssertEqual(source.text, "\(LevelCatalog.areas[0].name) · Levels 1–20")
         scene.handleMenu(["album-souvenir-10"])
         XCTAssertNotNil(scene.childNode(withName: "//album-keepsake-preview"))
         var words: [String] = []

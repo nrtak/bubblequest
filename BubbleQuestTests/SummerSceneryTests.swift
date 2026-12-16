@@ -62,10 +62,15 @@ final class SummerSceneryTests: XCTestCase {
         }
         scene.handleMenu(["friends"])
         var visible = Set<String>()
-        for _ in 0..<((Companion.all.count + 5) / 6) {
+        for kind in [Companion.Kind.human, .animal] {
+            let tab = try XCTUnwrap(scene.childNode(withName: kind == .human ? "//team-guides" : "//team-helpers"))
+            scene.handleMenu(scene.interactionNames(at: tab.convert(.zero, to: scene)))
             let overlay = try XCTUnwrap(scene.children.last)
-            visible.formUnion(overlay.children.compactMap(\.name).filter { $0.hasPrefix("friend-") })
-            scene.handleMenu(["friends-page"])
+            let tiles = overlay.children.filter { $0.name?.hasPrefix("friend-") == true }
+            let ids = Set(tiles.compactMap(\.name))
+            XCTAssertEqual(ids, Set(Companion.all.filter { $0.kind == kind }.map { "friend-" + $0.id }))
+            XCTAssertEqual(tiles.filter { $0.accessibilityTraits.contains(.selected) }.count, 1)
+            visible.formUnion(ids)
         }
         XCTAssertEqual(visible, Set(Companion.all.map { "friend-\($0.id)" }))
         for neighbor in FestivalNeighbor.all where neighbor.portraitIndex >= 8 {

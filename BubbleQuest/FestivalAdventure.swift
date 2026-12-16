@@ -11,11 +11,46 @@ struct FestivalQuest {
     let goals: [Goal]
     let thanks: String
     var unlockLevel: Int { id == "parcels" ? 3 : id == "toy" ? 6 : area * LevelCatalog.levelsPerArea }
-    var rewardSymbol: String { id == "toy" ? "star.fill" : "gift.fill" }
-    var rewardSummary: String {
-        if id == "toy" { return "Star pin + free spin" }
-        return Companion.all.contains(where: { $0.unlockQuest == id }) ? "Friend + decor + spin" : "Decoration + free spin"
+    var decoration: GardenDecoration? {
+        GardenDecoration.allCases.first { $0.questID == id }
     }
+    var rewardSummary: String {
+        let item = decoration?.title ?? "Garden decoration"
+        return item + (id == "toy" ? " + Star Pin" : "") + " + 1 wheel spin"
+    }
+
+    // The symbol and instruction share the same step as the board marker.
+    func instruction(step: Int) -> String {
+        guard goals.indices.contains(step) else { return "Quest complete" }
+        switch goals[step] {
+        case .clear:
+            let mark: String
+            switch id {
+            case "parcels": mark = "tag"
+            case "lanterns": mark = ["leaf", "water drop", "star"][step]
+            case "picnic": mark = step == 0 ? "square" : "heart"
+            case "toy": mark = "ball"
+            default: mark = "quest"
+            }
+            return "Pop or drop the bubble with the small \(mark) badge."
+        case .bounce: return "Bounce a bubble off a side wall at least once."
+        case .drop: return "Pop supporting bubbles so another bubble falls."
+        case .color(let color):
+            let name = [0: "pink", 1: "yellow", 2: "blue"][color] ?? "matching"
+            return "Pop or drop at least one \(name) bubble."
+        }
+    }
+
+    func stepSymbol(_ step: Int) -> String {
+        guard goals.indices.contains(step) else { return "checkmark" }
+        switch goals[step] {
+        case .clear: return artifact(step: step)
+        case .bounce: return "arrow.turn.up.right"
+        case .drop: return "arrow.down"
+        case .color: return "circle.fill"
+        }
+    }
+
     var objectiveSummary: String {
         switch id {
         case "parcels": return "Find parcel tags in three market puzzles."
@@ -23,17 +58,17 @@ struct FestivalQuest {
         case "pinwheels": return "Win three courtyard puzzles using wall bounces and bubble drops."
         case "lanterns": return "Recover charms in three lantern street puzzles."
         case "picnic": return "Win three riverside puzzles and make a bubble drop."
-        default: return "Win three fireworks puzzles, clearing blue, coral, then gold."
+        default: return "Win three fireworks puzzles, clearing blue, pink, then yellow."
         }
     }
     func conversation(step: Int) -> String {
         guard step > 0 else { return invitation }
         switch id {
-        case "lanterns": return step == 1 ? "One blossom charm, back where it belongs!" : "Just the star charm to go!"
+        case "lanterns": return step == 1 ? "One leaf charm, back where it belongs!" : "Just the star charm to go!"
         case "parcels": return step == 1 ? "That's the first parcel sorted!" : "One last tag, and I can deliver them all."
         case "pinwheels": return step == 1 ? "That bounce set our first pinwheel spinning!" : "One more bounce should do it!"
         case "picnic": return step == 1 ? "The cloth is spread. Time to pack the basket." : "The basket's ready. Let's call our friends!"
-        case "sparks": return step == 1 ? "Blue looks great against the night sky!" : "Gold will make a lovely finale."
+        case "sparks": return step == 1 ? "Blue looks great against the night sky!" : "Yellow will make a lovely finale."
         default: return step == 1 ? "The trail leads past my stall!" : "A scrap of ribbon! We must be close."
         }
     }
@@ -55,15 +90,15 @@ struct FestivalQuest {
                       goals: [.bounce, .drop, .bounce], thanks: "Look at our garden spin!"),
         FestivalQuest(id: "lanterns", title: "Aki's lantern display", area: 2, symbol: "lightbulb.fill",
                       invitation: "My lanterns are missing three paper charms.",
-                      steps: ["Recover the blossom charm", "Recover the river charm", "Recover the star charm"],
+                      steps: ["Recover the leaf charm", "Recover the river charm", "Recover the star charm"],
                       goals: [.clear, .clear, .clear], thanks: "You brought the glow back!"),
         FestivalQuest(id: "picnic", title: "Sora's riverside picnic", area: 3, symbol: "basket.fill",
                       invitation: "Will you help me pack our picnic?",
-                      steps: ["Find the picnic cloth", "Gather the picnic basket", "Bring the buddies together"],
+                      steps: ["Find the picnic cloth", "Drop a bubble to pack the basket", "Bring the buddies together"],
                       goals: [.clear, .drop, .clear], thanks: "Lunch is ready! Come sit with us."),
         FestivalQuest(id: "sparks", title: "Yui's fireworks rehearsal", area: 4, symbol: "sparkles",
                       invitation: "Let's try three colors for the show!",
-                      steps: ["Win after clearing blue sparks", "Win after clearing coral sparks", "Win after clearing golden sparks"],
+                      steps: ["Win after clearing blue sparks", "Win after clearing pink sparks", "Win after clearing yellow sparks"],
                       goals: [.color(2), .color(0), .color(1)], thanks: "That finale lit up the whole sky!"),
         FestivalQuest(id: "toy", title: "Hana's missing toy", area: 0, symbol: "tennisball.fill",
                       invitation: "I lost a toy near the stall. Help me look?",
@@ -77,6 +112,16 @@ struct QuestPlay: Codable {
     var dropped = 0
     var colors: Set<Int> = []
     var collected: Set<String> = []
+
+    func satisfies(_ goal: FestivalQuest.Goal, for quest: FestivalQuest) -> Bool {
+        switch goal {
+        case .clear: return collected.contains(quest.id)
+        case .bounce: return bounces > 0
+        case .drop: return dropped > 0
+        case .color(let color): return colors.contains(color)
+        }
+    }
+
     // Older checkpoints have no positions. Keep their original placement rule.
     private(set) var markers: [String: Cell]? = nil
 
@@ -107,6 +152,15 @@ struct QuestPlay: Codable {
 
 enum FestivalPrize: String, Codable, CaseIterable {
     case rainbow, bomb, blossomPin, starPin, riverPin, lanternColors
+
+    var category: String {
+        switch self {
+        case .rainbow, .bomb: return "Level booster"
+        case .lanternColors: return "Garden decoration"
+        case .blossomPin, .starPin, .riverPin: return "Team pin"
+        }
+    }
+
     var title: String {
         switch self {
         case .rainbow: return "Extra Rainbow"
@@ -114,7 +168,7 @@ enum FestivalPrize: String, Codable, CaseIterable {
         case .blossomPin: return "Blossom Pin"
         case .starPin: return "Star Pin"
         case .riverPin: return "River Pin"
-        case .lanternColors: return "Festival Bunting"
+        case .lanternColors: return GardenDecoration.bunting.title
         }
     }
     var symbol: String {
@@ -195,11 +249,20 @@ final class AdventureProgress {
     var lastPrize: FestivalPrize? { state.lastPrize }
     // Draw converts owned keepsakes into a 50/50 booster reward. Show those
     // same effective odds on the wheel instead of six equal-looking sectors.
+    private func ownsCosmetic(_ prize: FestivalPrize) -> Bool {
+        if prize == .rainbow || prize == .bomb { return false }
+        if state.pins.contains(prize) { return true }
+        // Hana's delivery awards the same bunting as the wheel.
+        if prize == .lanternColors, let delivery = FestivalQuest.all.first(where: { $0.id == GardenDecoration.bunting.questID }) {
+            return completed(delivery)
+        }
+        return false
+    }
     var wheelPrizes: [FestivalPrize] { FestivalPrize.allCases.filter { wheelWeight($0) > 0 } }
     func wheelWeight(_ prize: FestivalPrize) -> Double {
-        let owned = FestivalPrize.allCases.filter { $0 != .rainbow && $0 != .bomb && state.pins.contains($0) }.count
+        let owned = FestivalPrize.allCases.filter { ownsCosmetic($0) }.count
         if prize == .rainbow || prize == .bomb { return 4 + Double(owned) * 0.25 }
-        return state.pins.contains(prize) ? 0 : 0.5
+        return ownsCosmetic(prize) ? 0 : 0.5
     }
     func wheelSector(for prize: FestivalPrize) -> Range<Double> {
         let total = FestivalPrize.allCases.reduce(0.0) { $0 + wheelWeight($1) }
@@ -246,7 +309,7 @@ final class AdventureProgress {
         state.styles[quest.id] = value; save()
     }
     func equip(_ pin: FestivalPrize?) {
-        guard pin == nil || state.pins.contains(pin!) else { return }
+        if let pin, !unlockedPins.contains(pin) { return }
         state.equippedPin = pin; save()
     }
     var unlockedPins: [FestivalPrize] { FestivalPrize.allCases.filter { state.pins.contains($0) && $0 != .lanternColors } }
@@ -258,14 +321,7 @@ final class AdventureProgress {
         for quest in FestivalQuest.all {
             guard let goal = activeStep(quest, level: level) else { continue }
             let previous = state.wins[quest.id] ?? []
-            let qualifies: Bool
-            switch goal {
-            case .clear: qualifies = play.collected.contains(quest.id)
-            case .bounce: qualifies = play.bounces > 0
-            case .drop: qualifies = play.dropped > 0
-            case .color(let color): qualifies = play.colors.contains(color)
-            }
-            guard qualifies else { continue }
+            guard play.satisfies(goal, for: quest) else { continue }
             state.wins[quest.id] = previous + [level]
             if completed(quest) { newlyFinished.append(quest) }
         }
@@ -281,7 +337,7 @@ final class AdventureProgress {
         let ticket = Int.random(in: 0..<10, using: &random)
         var prize: FestivalPrize = ticket < 4 ? .rainbow : ticket < 8 ? .bomb
             : [FestivalPrize.blossomPin, .starPin, .riverPin, .lanternColors].randomElement(using: &random)!
-        if state.pins.contains(prize) { prize = Bool.random(using: &random) ? .rainbow : .bomb }
+        if ownsCosmetic(prize) { prize = Bool.random(using: &random) ? .rainbow : .bomb }
         state.spentSpins += 1
         state.lastPrize = prize
         switch prize {

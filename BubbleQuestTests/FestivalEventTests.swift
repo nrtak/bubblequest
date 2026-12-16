@@ -4,6 +4,28 @@ import SpriteKit
 
 final class FestivalEventTests: XCTestCase {
     @MainActor
+    func testLaterFinalesUseTheirLocalTargetsEvenAfterResuming() throws {
+        let destinations = [119: "boat", 139: "teacup", 159: "kite", 179: "lantern", 199: "banner", 219: "fan"]
+        for (index, noun) in destinations {
+            let event = try XCTUnwrap(FestivalEvent.forLevel(index))
+            let mission = FestivalMission(event: event, level: index)
+            XCTAssertEqual(mission.targetNoun(count: 1), noun)
+            XCTAssertEqual(mission.objective, event.objective)
+            XCTAssertTrue(mission.instruction.contains(noun + "s"))
+            try withSavedEvent(index: index) { scene, progress in
+                let saved = try XCTUnwrap(progress.checkpoint)
+                XCTAssertEqual((scene.childNode(withName: "//goal-title") as? SKLabelNode)?.text, mission.hudTitle)
+                scene.showGameMenu()
+                scene.handleMenu(["pause-objective"])
+                let help = try XCTUnwrap(scene.childNode(withName: "//objective-instructions") as? SKLabelNode)
+                XCTAssertTrue(help.text?.contains("4 of 4 " + noun + "s") == true)
+                XCTAssertEqual(progress.checkpoint?.goal, saved.goal)
+                XCTAssertEqual(progress.checkpoint?.shots, saved.shots)
+            }
+        }
+    }
+
+    @MainActor
     func testPauseGoalOpensMatchingEventHelpWithoutUsingShotsOrTries() throws {
         for index in [19, 39, 59, 79, 99] {
             try withSavedEvent(index: index) { scene, progress in

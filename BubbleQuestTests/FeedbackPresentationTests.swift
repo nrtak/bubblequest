@@ -4,12 +4,31 @@ import SpriteKit
 
 final class FeedbackPresentationTests: XCTestCase {
     @MainActor
+    func testReplayWinReturnsToGoalsWithoutAdvancingTheFestival() throws {
+        try withTargetPuzzle(targets: [Cell(row: 0, column: 3)], level: 0, cleared: 6, start: false) { scene, profiles in
+            scene.handleMenu(["briefing-back"])
+            scene.showLevelPage(area: 0)
+            for name in ["replay-open", "level-0", "briefing-play"] {
+                let control = try XCTUnwrap(scene.childNode(withName: "//" + name))
+                scene.handleMenu(scene.interactionNames(at: control.convert(.zero, to: scene)))
+            }
+            scene.launchShot(angle: 0)
+            scene.setActive(false)
+            let next = try XCTUnwrap(scene.childNode(withName: "//result-next"))
+            XCTAssertTrue(next.children.contains { ($0 as? SKLabelNode)?.text == "Back to replay goals" })
+            scene.handleMenu(["result-next"])
+            XCTAssertNotNil(scene.childNode(withName: "//album-filter-Stars"))
+            XCTAssertEqual(profiles.makeProgress().festivalProject(area: 0)?.cleared, 6)
+        }
+    }
+
+    @MainActor
     func testFestivalResumesChallengeWithoutResettingShotsOrEnablingBoosters() throws {
         try withTargetPuzzle(targets: [Cell(row: 0, column: 3)], level: 0, cleared: 20, challenge: true, shots: 7, started: true) { scene, profiles in
             let original = profiles.makeProgress()
             for _ in 0..<5 { XCTAssertTrue(original.takeTry(for: 0, challenge: true)) }
             scene.showGameMenu()
-            for action in ["game-map", "area-festival", "festival-quests", "open-challenge"] {
+            for action in ["game-map", "replay-open", "open-challenge"] {
                 XCTAssertNotNil(scene.childNode(withName: "//\(action)"))
                 scene.handleMenu([action])
             }

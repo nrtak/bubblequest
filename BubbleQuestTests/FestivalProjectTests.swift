@@ -4,6 +4,160 @@ import UIKit
 @testable import BubbleQuest
 
 final class FestivalProjectTests: XCTestCase {
+    @MainActor
+    func testStoryBeatsBelongToTheRightNeighborhood() throws {
+        for project in FestivalProject.all {
+            let start = project.levels.lowerBound
+            let beats = project.levels.filter { project.storyCue(level: $0) != nil }
+            XCTAssertEqual(beats, [start, start + 4, start + 9, start + 14])
+            XCTAssertNil(project.storyCue(level: start - 1))
+            if let guest = project.chapter.guestArea {
+                XCTAssertLessThan(guest, project.area)
+                XCTAssertNotNil(FestivalProject.forArea(guest))
+            } else {
+                XCTAssertEqual(project.area, 0)
+            }
+            XCTAssertNotEqual(project.residentName, "Neighbor")
+            let level = LevelCatalog.level(start + 9)
+            let theme = try XCTUnwrap(FestivalMission(midpoint: level.index, goal: level.goal))
+            XCTAssertEqual(theme.objective, level.goal.kind)
+            XCTAssertNotNil(UIImage(systemName: theme.targetSymbol))
+            XCTAssertTrue(theme.mission.contains(theme.targetNoun(count: level.goal.total)))
+            XCTAssertNil(FestivalMission(midpoint: level.index, goal: PuzzleGoal()))
+            XCTAssertNil(FestivalMission(midpoint: start + 14, goal: level.goal))
+        }
+    }
+
+    func testHelperFlourishesOnlyRespondToMatchingActions() {
+        func reaction(_ id: String, drop: Int = 0, bank: Bool = false,
+                      found: Bool = false, water: Bool = false) -> BuddyPersonality.Celebration? {
+            BuddyPersonality.celebration(id: id, dropped: drop, bankMatch: bank,
+                                         foundItem: found, waterMatch: water)
+        }
+        XCTAssertNil(reaction("shiba", drop: 4))
+        XCTAssertEqual(reaction("white-shiba", drop: 5), .wag)
+        XCTAssertEqual(reaction("cream-rabbit", bank: true), .doubleHop)
+        XCTAssertEqual(reaction("calico", found: true), .perkUp)
+        XCTAssertEqual(reaction("river-otter", water: true), .splash)
+        XCTAssertNil(reaction("river-otter", bank: true))
+        XCTAssertNil(reaction("calico", drop: 5))
+    }
+
+    @MainActor
+    func testReturningResidentRemembersProgressWithoutSkippingTheFirstMeeting() throws {
+        try withScene(configure: { progress in
+            for index in 0..<35 { progress.recordVictory(index: index, score: 100, stars: 2) }
+        }) { scene, profiles in
+            let ren = FestivalHost.all[1]
+            XCTAssertNotNil(scene.childNode(withName: "//festival-visitor-0"))
+            XCTAssertFalse(profiles.makeProgress().hasMet(ren))
+            scene.showHost(ren)
+            func message() -> String? {
+                (scene.childNode(withName: "//resident-speech-text") as? SKLabelNode)?.text
+            }
+            XCTAssertEqual(message(), ren.introduction[0])
+            for _ in ren.introduction { scene.handleMenu(["dialogue-next"]) }
+            scene.showHost(ren)
+            XCTAssertTrue(message()?.contains("lanterns") == true)
+            XCTAssertEqual(profiles.makeProgress().completedCount, 35)
+        }
+    }
+
+    @MainActor
+    func testStoryStaysInsideBriefingAndOutOfReplays() throws {
+        try withScene(configure: { progress in
+            for index in 0..<14 { progress.recordVictory(index: index, score: 100, stars: 2) }
+        }) { scene, _ in
+            scene.showLevelPage(area: 0)
+            scene.handleMenu(["level-14"])
+            let portrait = try XCTUnwrap(scene.childNode(withName: "//briefing-story-portrait"))
+            let line = try XCTUnwrap(scene.childNode(withName: "//briefing-story-line") as? SKLabelNode)
+            let heading = try XCTUnwrap(scene.childNode(withName: "//briefing-mission-heading"))
+            XCTAssertTrue(line.text?.contains("Hana") == true)
+            XCTAssertGreaterThan(line.frame.minX, portrait.frame.maxX)
+            XCTAssertGreaterThan(line.frame.minY, heading.frame.maxY)
+            scene.handleMenu(["briefing-back"])
+            scene.handleMenu(["level-9"])
+            XCTAssertNil(scene.childNode(withName: "//briefing-story-line"))
+            XCTAssertTrue((scene.childNode(withName: "//briefing-mission-heading") as? SKLabelNode)?.text?.contains("parcels") == true)
+        }
+    }
+
+    @MainActor
+    func testRevisitGrandFestivalShowsSelectedTeamWithoutGrantingMoreRewards() throws {
+        try withScene(configure: { progress in
+            for index in 0..<LevelCatalog.levelCount { progress.recordVictory(index: index, score: 100, stars: 2) }
+            progress.select(try XCTUnwrap(Companion.all.first { $0.id == "river-otter" }))
+            progress.select(try XCTUnwrap(Companion.all.first { $0.id == "emi" }))
+            let quest = try XCTUnwrap(FestivalQuest.all.first { $0.id == "pinwheels" })
+            progress.adventure.accept(quest, unlockedLevel: progress.unlockedLevel)
+            var play = QuestPlay()
+            play.bounces = 1; play.dropped = 1
+            for level in [30, 32, 34] {
+                progress.adventure.recordWin(level: level, play: play, completedLevels: progress.completedCount)
+            }
+            progress.adventure.chooseStyle(2, for: quest)
+            progress.claimProjectReward(area: 10)
+        }) { scene, profiles in
+            let before = profiles.makeProgress().adventure.rainbowGifts
+            scene.showLevelPage(area: 10)
+            scene.handleMenu(["area-festival"])
+            scene.handleMenu(["festival-progress"])
+            XCTAssertNotNil(scene.childNode(withName: "//project-continue"))
+            scene.handleMenu(["project-continue"])
+            for id in ["river-otter", "emi"] {
+                XCTAssertNotNil(scene.childNode(withName: "//ending-team-" + id))
+            }
+            for project in FestivalProject.all {
+                XCTAssertNotNil(scene.childNode(withName: "//souvenir-art-\(project.area)"))
+            }
+            XCTAssertNotNil(scene.childNode(withName: "//festival-guest-1"))
+            let head = try XCTUnwrap(scene.childNode(withName: "//ending-pinwheel/pinwheel-head"))
+            let blade = try XCTUnwrap(head.children.first as? SKShapeNode)
+            XCTAssertEqual(blade.fillColor.cgColor, UIColor.systemTeal.cgColor)
+            XCTAssertNotNil(scene.childNode(withName: "//home"))
+            XCTAssertNotNil(scene.childNode(withName: "//start-adventure"))
+            XCTAssertEqual(profiles.makeProgress().adventure.rainbowGifts, before)
+        }
+    }
+
+    func testEachStopHasADistinctKeepsakeAndFourLocalMilestones() {
+        let projects = FestivalProject.all
+        XCTAssertEqual(projects.count, LevelCatalog.areas.count)
+        XCTAssertEqual(Set(projects.map { $0.keepsake.title }).count, projects.count)
+        XCTAssertEqual(Set(projects.map { $0.keepsake.memory }).count, projects.count)
+        for project in projects {
+            XCTAssertEqual(project.milestones.count, FestivalProject.thresholds.count)
+            XCTAssertNotNil(project.milestoneVisitTitle)
+            for clear in 0...LevelCatalog.levelsPerArea {
+                let status = FestivalProjectStatus(project: project, cleared: clear, medals: 0, rewardCollected: false)
+                XCTAssertEqual(status.stage, clear / 5)
+                if !status.complete { XCTAssertTrue(status.milestonePreview.contains(project.milestones[status.stage])) }
+            }
+        }
+    }
+
+    @MainActor
+    func testEachEarnedSouvenirMatchesItsAlbumEntry() throws {
+        try withScene(configure: { progress in
+            for index in 0..<LevelCatalog.levelCount { progress.recordVictory(index: index, score: 100, stars: 1) }
+        }) { scene, _ in
+            scene.handleMenu(["nav-collection"])
+            scene.handleMenu(["album-open"])
+            XCTAssertNil(scene.childNode(withName: "//album-tab-replay"))
+            for project in FestivalProject.all {
+                let card = try XCTUnwrap(scene.childNode(withName: "//album-souvenir-\(project.area)"))
+                let art = try XCTUnwrap(card.childNode(withName: "souvenir-art-\(project.area)"))
+                XCTAssertTrue(card.frame.contains(art.calculateAccumulatedFrame().offsetBy(dx: card.position.x, dy: card.position.y)))
+                scene.handleMenu(scene.interactionNames(at: card.convert(.zero, to: scene)))
+                let preview = try XCTUnwrap(scene.childNode(withName: "//album-keepsake-preview"))
+                let words = preview.parent?.children.compactMap { ($0 as? SKLabelNode)?.text } ?? []
+                XCTAssertTrue(words.contains(project.keepsake.title))
+                XCTAssertTrue(words.contains(project.keepsake.memory))
+            }
+        }
+    }
+
     func testStoriesAndSilhouettesChangeWithTheNeighborhoodAndPreparation() throws {
         let styles = Set(FestivalProject.all.map { String(describing: $0.displayStyle) })
         XCTAssertGreaterThanOrEqual(styles.count, 6)
@@ -142,7 +296,8 @@ final class FestivalProjectTests: XCTestCase {
             let header = try XCTUnwrap(scene.childNode(withName: "//festival-progress"))
             XCTAssertTrue(scene.interactionNames(at: header.position).contains("festival-progress"))
             scene.handleMenu(["festival-progress"])
-            XCTAssertNotNil(scene.childNode(withName: "//project-story-illustration"))
+            XCTAssertNotNil(scene.childNode(withName: "//project-construction-stage-0"))
+            XCTAssertNotNil(scene.childNode(withName: "//project-keepsake"))
             XCTAssertNil(scene.childNode(withName: "//project-play"))
             XCTAssertNil(scene.childNode(withName: "//level-briefing-card"))
             scene.handleMenu(["project-play"])
@@ -166,22 +321,23 @@ final class FestivalProjectTests: XCTestCase {
             scene.handleMenu(["festival-progress"])
             XCTAssertNil(scene.childNode(withName: "//project-play"))
             XCTAssertNil(scene.childNode(withName: "//project-continue"))
-            let mastery = try XCTUnwrap(scene.childNode(withName: "//project-mastery"))
-            let replay = try XCTUnwrap(mastery.childNode(withName: "project-mastery-play"))
-            let title = try XCTUnwrap(replay.children.compactMap { $0 as? SKLabelNode }.first)
-            XCTAssertEqual(title.text, "Replay")
-            let buttonFrame = replay.calculateAccumulatedFrame().offsetBy(dx: mastery.position.x, dy: mastery.position.y)
-            for name in ["project-replay-heading", "project-replay-goal", "project-replay-caption"] {
-                let words = try XCTUnwrap(scene.childNode(withName: "//" + name))
-                XCTAssertLessThan(words.calculateAccumulatedFrame().maxX, buttonFrame.minX - 4)
-            }
-            scene.handleMenu(["project-mastery-play"])
+            XCTAssertNil(scene.childNode(withName: "//project-mastery"))
+            XCTAssertNotNil(scene.childNode(withName: "//project-keepsake"))
+            scene.handleMenu(["project-back"])
+            scene.showLevelPage(area: 1)
+            scene.handleMenu(["replay-open"])
+            scene.handleMenu(["album-filter-Medals"])
+            let replay = try XCTUnwrap(scene.childNode(withName: "//level-20"))
+            XCTAssertNil(scene.childNode(withName: "//level-36"))
+            scene.handleMenu(scene.interactionNames(at: replay.convert(.zero, to: scene)))
             let card = try XCTUnwrap(scene.childNode(withName: "//level-briefing-card"))
             let headings = card.parent?.children.compactMap { ($0 as? SKLabelNode)?.text } ?? []
             XCTAssertTrue(headings.contains("Replay level 21"), "Optional replays use already-cleared regular levels")
             XCTAssertEqual(profiles.makeProgress().lives(for: 20).available, 5)
             scene.handleMenu(["briefing-back"])
-            XCTAssertNotNil(scene.childNode(withName: "//project-back"))
+            XCTAssertNotNil(scene.childNode(withName: "//album-filter-Medals"))
+            scene.handleMenu(["album-back"])
+            XCTAssertNotNil(scene.childNode(withName: "//level-36"))
         }
     }
 

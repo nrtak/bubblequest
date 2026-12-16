@@ -21,7 +21,7 @@ final class FestivalClarityTests: XCTestCase {
         try withScene { scene, progress in
             let mei = try XCTUnwrap(Companion.all.first { $0.id == "mei" })
             for index in 0..<25 { progress.recordVictory(index: index, score: 100, stars: 1) }
-            XCTAssertEqual(progress.unlockLevelProgress(mei), "5/20 area levels")
+            XCTAssertEqual(progress.unlockLevelProgress(mei), "25/40 levels")
             XCTAssertEqual(progress.unlockQuestProgress(mei), "Hana's delivery 0/3")
             scene.handleMenu(["start-adventure"])
             XCTAssertNil(scene.childNode(withName: "//courtyard-welcome-explore"))

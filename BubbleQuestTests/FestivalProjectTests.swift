@@ -114,7 +114,15 @@ final class FestivalProjectTests: XCTestCase {
             XCTAssertNotNil(scene.childNode(withName: "//festival-guest-1"))
             let head = try XCTUnwrap(scene.childNode(withName: "//ending-pinwheel/pinwheel-head"))
             let blade = try XCTUnwrap(head.children.first as? SKShapeNode)
-            XCTAssertEqual(blade.fillColor.cgColor, UIColor.systemTeal.cgColor)
+            // SpriteKit stores the same color in extended sRGB. Compare the rendered channels.
+            func channels(_ color: UIColor) -> [CGFloat] {
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                XCTAssertTrue(color.getRed(&r, green: &g, blue: &b, alpha: &a))
+                return [r, g, b, a]
+            }
+            for (actual, expected) in zip(channels(blade.fillColor), channels(.systemTeal)) {
+                XCTAssertEqual(actual, expected, accuracy: 0.001)
+            }
             XCTAssertNotNil(scene.childNode(withName: "//home"))
             XCTAssertNotNil(scene.childNode(withName: "//start-adventure"))
             XCTAssertEqual(profiles.makeProgress().adventure.rainbowGifts, before)

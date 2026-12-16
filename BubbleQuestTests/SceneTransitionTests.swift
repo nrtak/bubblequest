@@ -288,14 +288,18 @@ final class SceneTransitionTests: XCTestCase {
     }
 
     @MainActor
-    func testPrizeWheelSupplyTextDoesNotOverlapSpinButton() throws {
+    func testPrizeWheelEarningInstructionsDoNotOverlapSpinButton() throws {
         try withScene(configure: { $0.adventure.synchronize(completedLevels: 5) }) { scene, _ in
             scene.showGameMenu(); scene.handleMenu(["game-map"]); scene.handleMenu(["area-festival"])
             scene.handleMenu(["open-wheel"])
             let spin = try XCTUnwrap(scene.childNode(withName: "//wheel-spin"))
             let overlay = try XCTUnwrap(spin.parent)
-            let supply = try XCTUnwrap(overlay.children.compactMap { $0 as? SKLabelNode }.first { $0.text?.hasPrefix("Saved boosters:") == true })
-            XCTAssertGreaterThan(supply.frame.minY - spin.calculateAccumulatedFrame().maxY, 8)
+            let info = try XCTUnwrap(overlay.childNode(withName: "wheel-information"))
+            let instructions = try XCTUnwrap(overlay.children.compactMap { $0 as? SKLabelNode }.first {
+                $0.text == "1 spin per 5 new levels or 1 side quest"
+            })
+            XCTAssertTrue(info.frame.contains(instructions.frame))
+            XCTAssertGreaterThan(instructions.frame.minY - spin.calculateAccumulatedFrame().maxY, 8)
         }
     }
 
@@ -495,7 +499,7 @@ final class SceneTransitionTests: XCTestCase {
             let choose = try XCTUnwrap(scene.childNode(withName: "//buddy-choose"))
             let overlay = try XCTUnwrap(choose.parent)
             let words = overlay.children.compactMap { ($0 as? SKLabelNode)?.text }
-            XCTAssertTrue(words.contains { $0.contains("buddy loads bubbles") })
+            XCTAssertTrue(words.contains { $0.contains("animal helper loads bubbles") })
             XCTAssertFalse(words.contains { $0.hasPrefix("Hi!") })
         }
     }

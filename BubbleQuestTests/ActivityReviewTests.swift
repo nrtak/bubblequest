@@ -126,9 +126,9 @@ final class ActivityReviewTests: XCTestCase {
         }) { scene, _ in
             scene.handleMenu(["nav-festival"])
             let tomorrow = Date().addingTimeInterval(86400)
-            XCTAssertEqual(scene.childNode(withName: "//daily-open")?.accessibilityValue, "Reward collected · Play again")
+            XCTAssertEqual(scene.childNode(withName: "//daily-open")?.accessibilityValue, "Rainbow earned · Play again")
             XCTAssertTrue(scene.refreshDailyMenuIfNeeded(now: tomorrow))
-            XCTAssertEqual(scene.childNode(withName: "//daily-open")?.accessibilityValue, "Free retries today")
+            XCTAssertEqual(scene.childNode(withName: "//daily-open")?.accessibilityValue, "Win a Rainbow · Free retries")
             scene.handleMenu(["daily-open"])
             XCTAssertTrue(scene.refreshDailyMenuIfNeeded(now: tomorrow))
             XCTAssertFalse(scene.refreshDailyMenuIfNeeded(now: tomorrow))

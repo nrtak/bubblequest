@@ -346,17 +346,17 @@ final class FeedbackPresentationTests: XCTestCase {
     }
 
     @MainActor
-    func testBuddyWelcomeAfterAChallengeReturnsToTheMap() throws {
+    func testChallengeReturnsToLevelsAndPreservesPendingHelperForRegularPlay() throws {
         try withTargetPuzzle(targets: [Cell(row: 0, column: 3)], level: 0, cleared: 20, challenge: true) { scene, profiles in
             let buddy = try XCTUnwrap(profiles.makeProgress().pendingBuddy)
             scene.launchShot(angle: 0); scene.setActive(false); scene.setActive(true)
             let button = try XCTUnwrap(scene.childNode(withName: "//result-next"))
-            XCTAssertTrue(button.children.contains { ($0 as? SKLabelNode)?.text == "Meet " + buddy.name })
-            scene.continueAfterResult(); scene.handleMenu(["briefing-play"])
-            XCTAssertNotNil(scene.childNode(withName: "//buddy-later"))
-            scene.handleMenu(["buddy-later"]); scene.handleMenu(["briefing-play"])
+            XCTAssertTrue(button.children.contains { ($0 as? SKLabelNode)?.text == "Levels" })
+            scene.continueAfterResult()
+            XCTAssertNil(scene.childNode(withName: "//buddy-later"))
+            XCTAssertNil(scene.childNode(withName: "//buddy-choose"))
             XCTAssertNotNil(scene.childNode(withName: "//level-grid"))
-            XCTAssertNotEqual(profiles.makeProgress().pendingBuddy?.id, buddy.id)
+            XCTAssertEqual(profiles.makeProgress().pendingBuddy?.id, buddy.id)
         }
     }
 

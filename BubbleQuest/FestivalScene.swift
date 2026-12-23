@@ -733,7 +733,10 @@ final class FestivalScene: SKScene {
         saveCheckpoint(writeSnapshot: false)
         profiles.persistActive()
         childNode(withName: "outgoing-menu")?.removeFromParent()
+        // Avoid rendering the entire rotating wheel to a texture during a motion change.
+        // Let the incoming panel fade in on its own when leaving the wheel.
         if let outgoing = levelMenu, glassHost == nil, !FestivalStyle.quiet,
+           outgoing.childNode(withName: "prize-wheel") == nil,
            let texture = view?.texture(from: outgoing, crop: CGRect(origin: .zero, size: size)) {
             // A flat image carries the fade; outgoing controls leave the tree immediately.
             let snapshot = SKSpriteNode(texture: texture, size: size)

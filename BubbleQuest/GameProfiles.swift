@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 struct GamePlayer: Codable, Equatable, Identifiable {
@@ -69,7 +70,15 @@ final class GameProfiles {
         let previous = index.players[position]
         let renamed = GamePlayer(id: previous.id, name: name)
         guard previous != renamed else { return true }
-        guard writeSnapshot(for: renamed) else { return false }
+        if previous.fileName.caseInsensitiveCompare(renamed.fileName) == .orderedSame {
+            // Atomic Data writes can reject a differently cased alias of an existing file.
+            // Refresh the current spelling, then change its name in one filesystem operation.
+            let old = directory.appendingPathComponent(previous.fileName)
+            let new = directory.appendingPathComponent(renamed.fileName)
+            guard writeSnapshot(for: previous), Darwin.rename(old.path, new.path) == 0 else { return false }
+        } else {
+            guard writeSnapshot(for: renamed) else { return false }
+        }
         index.players[position] = renamed
         saveIndex()
 

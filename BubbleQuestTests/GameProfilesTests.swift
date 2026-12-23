@@ -16,7 +16,7 @@ final class GameProfilesTests: XCTestCase {
         XCTAssertEqual(reopened.active.name, "HANA")
         XCTAssertEqual(reopened.makeProgress().totalStars, 3)
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
-        XCTAssertEqual(files.count, 1)
+        XCTAssertEqual(files, [reopened.active.fileName])
         let data = try Data(contentsOf: folder.appendingPathComponent(reopened.active.fileName))
         let snapshot = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
         XCTAssertEqual(snapshot["stars-0"] as? Int, 3)

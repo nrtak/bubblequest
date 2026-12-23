@@ -46,26 +46,24 @@ jobs:
       - name: Start iPhone simulator
         timeout-minutes: 6
         run: xcrun simctl bootstatus "${{ steps.simulator.outputs.id }}" -b
-      - name: Test motion and gameplay transitions
-        timeout-minutes: 12
-        run: >-
-          xcodebuild test-without-building -project BubbleQuest.xcodeproj -scheme BubbleQuest
-          -destination 'platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}'
-          -derivedDataPath build/DerivedData -resultBundlePath build/Motion.xcresult
-          -parallel-testing-enabled NO
-          -only-testing:BubbleQuestTests/FestivalMotionTests
-          -only-testing:BubbleQuestTests/SceneTransitionTests
-          CODE_SIGNING_ALLOWED=NO
-      - name: Test the remaining suites
+      - name: Motion checks
+        timeout-minutes: 9
+        env:
+          DEVICE: ${{ steps.simulator.outputs.id }}
+        run: python3 scripts/simulator_diagnostics.py -only-testing:BubbleQuestTests/FestivalMotionTests
+      - name: Scene transition checks
+        timeout-minutes: 10
+        env:
+          DEVICE: ${{ steps.simulator.outputs.id }}
+        run: python3 scripts/simulator_diagnostics.py -only-testing:BubbleQuestTests/SceneTransitionTests
+      - name: Other gameplay checks
         timeout-minutes: 24
+        env:
+          DEVICE: ${{ steps.simulator.outputs.id }}
         run: >-
-          xcodebuild test-without-building -project BubbleQuest.xcodeproj -scheme BubbleQuest
-          -destination 'platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}'
-          -derivedDataPath build/DerivedData -resultBundlePath build/Tests.xcresult
-          -parallel-testing-enabled NO
+          python3 scripts/simulator_diagnostics.py
           -skip-testing:BubbleQuestTests/FestivalMotionTests
           -skip-testing:BubbleQuestTests/SceneTransitionTests
-          CODE_SIGNING_ALLOWED=NO
       - name: Capture iPhone gameplay
         if: github.event_name == 'workflow_dispatch' && inputs.capture_screenshots
         env:
@@ -143,9 +141,10 @@ jobs:
           path: build/*-iphone.png
       - uses: actions/upload-artifact@v4
         if: always()
+        timeout-minutes: 2
         with:
           name: test-results
-          path: build/*.xcresult
+          path: build/simulator-test.log
   testflight:
     if: github.event_name == 'workflow_dispatch' && inputs.upload_testflight
     needs: test

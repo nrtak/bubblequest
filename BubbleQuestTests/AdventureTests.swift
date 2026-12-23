@@ -2,6 +2,26 @@ import XCTest
 @testable import BubbleQuest
 
 final class AdventureTests: XCTestCase {
+    func testNextSpinHintReflectsNewWinsAndNeverPromisesUnavailableLevels() throws {
+        let suite = "SpinHint.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let adventure = AdventureProgress(defaults: defaults)
+        XCTAssertEqual(adventure.nextSpinHint, "Clear 5 new levels for a spin")
+        adventure.synchronize(completedLevels: 4)
+        XCTAssertEqual(adventure.nextSpinHint, "Clear 1 new level for a spin")
+        adventure.synchronize(completedLevels: 5)
+        adventure.synchronize(completedLevels: 5)
+        XCTAssertEqual(adventure.availableSpins, 1)
+        var random = SystemRandomNumberGenerator()
+        XCTAssertNotNil(adventure.draw(using: &random))
+        let restored = AdventureProgress(defaults: defaults)
+        XCTAssertEqual(restored.availableSpins, 0)
+        XCTAssertEqual(restored.nextSpinHint, "Clear 5 new levels for a spin")
+        restored.synchronize(completedLevels: LevelCatalog.levels.count)
+        XCTAssertEqual(restored.nextSpinHint, "Finish a side quest for a spin")
+    }
+
     func testQuestMarkersStayOnTheirOriginalBubblesAfterReload() throws {
         let oldSave = Data(#"{"bounces":0,"dropped":0,"colors":[],"collected":[]}"#.utf8)
         var play = try JSONDecoder().decode(QuestPlay.self, from: oldSave)

@@ -288,6 +288,136 @@ final class SceneTransitionTests: XCTestCase {
     }
 
     @MainActor
+    func testPausedHandoffStaysLockedUntilTheOriginalBubbleLands() throws {
+        try withScene { scene, profiles in
+            scene.launchShot(angle: 0)
+            scene.showGameMenu() // Commits the in-flight shot and pauses the handoff.
+            let queued = try XCTUnwrap(scene.childNode(withName: "//swap-bubble"))
+            let game = try XCTUnwrap(queued.parent)
+            let handoff = try XCTUnwrap(game.children.first { $0.action(forKey: "buddy-toss") != nil })
+            XCTAssertTrue(game.isPaused)
+            XCTAssertFalse(queued.isAccessibilityElement)
+            if !FestivalStyle.quiet {
+                XCTAssertEqual(handoff.position, FestivalMotion.queuePosition)
+                XCTAssertEqual(handoff.xScale, FestivalMotion.queueScale, accuracy: 0.001)
+                XCTAssertEqual(queued.alpha, 0)
+            }
+            scene.handleMenu(["game-resume"])
+            XCTAssertFalse(game.isPaused)
+            scene.selectShotControl("swap-bubble")
+            scene.launchShot(angle: 0)
+            XCTAssertTrue(queued === game.childNode(withName: "swap-bubble"))
+            XCTAssertNotNil(handoff.action(forKey: "buddy-toss"))
+            XCTAssertNil(game.childNode(withName: "flying-bubble"))
+            XCTAssertEqual(profiles.makeProgress().checkpoint?.shotsFired, 1)
+        }
+    }
+
+    @MainActor
+    func testQuietModeCompletesPausedTossWithoutChangingTheSavedShot() throws {
+        try withScene { scene, profiles in
+            scene.launchShot(angle: 0)
+            scene.showGameMenu()
+            let saved = try XCTUnwrap(profiles.makeProgress().checkpoint)
+            let queued = try XCTUnwrap(scene.childNode(withName: "//swap-bubble"))
+            let game = try XCTUnwrap(queued.parent)
+            let bubble = try XCTUnwrap(game.children.first { $0.action(forKey: "buddy-toss") != nil })
+            let cannon = try XCTUnwrap(game.childNode(withName: "cannon"))
+            scene.updateMotionPreference(quiet: false)
+            scene.updateMotionPreference(quiet: true)
+            XCTAssertTrue(game.isPaused)
+            XCTAssertNil(bubble.action(forKey: "buddy-toss"))
+            XCTAssertNil(cannon.action(forKey: "cannon-recoil"))
+            XCTAssertEqual(bubble.position, CGPoint(x: 195, y: 176))
+            XCTAssertEqual(cannon.position, bubble.position)
+            XCTAssertEqual(bubble.xScale, 1)
+            XCTAssertEqual(queued.alpha, 1)
+            XCTAssertTrue(queued.isAccessibilityElement)
+            scene.handleMenu(["game-resume"])
+            scene.showGameMenu()
+            let after = try XCTUnwrap(profiles.makeProgress().checkpoint)
+            XCTAssertEqual(after.currentColor, saved.currentColor)
+            XCTAssertEqual(after.nextColor, saved.nextColor)
+            XCTAssertEqual(after.shots, saved.shots)
+            XCTAssertEqual(after.shotsFired, 1)
+            scene.handleMenu(["game-resume"])
+            scene.launchShot(angle: 0)
+            XCTAssertTrue(scene.childNode(withName: "//flying-bubble") === bubble)
+        }
+    }
+
+    @MainActor
+    func testRefreshingIdleMotionRestoresHelperAfterInterruptedGlance() throws {
+        try withScene { scene, _ in
+            let helper = try XCTUnwrap(scene.childNode(withName: "//companion-0") as? SKSpriteNode)
+            let original = try XCTUnwrap(helper.texture)
+            helper.texture = SKTexture(imageNamed: "festival-bubbles")
+            scene.updateCompanionMotion(quiet: false)
+            XCTAssertTrue(helper.texture === original)
+            XCTAssertNotNil(helper.action(forKey: "idle-expression"))
+        }
+    }
+
+    @MainActor
+    func testHandwheelCanTrailTheBarrelAndFreezeDuringPause() throws {
+        try withScene { scene, _ in
+            let wheel = try XCTUnwrap(scene.childNode(withName: "//handwheel"))
+            let barrel = try XCTUnwrap(scene.childNode(withName: "//cannon"))
+            scene.update(1)
+            scene.updateAim(CGPoint(x: 335, y: 380))
+            let target = barrel.zRotation * 2.5
+            XCTAssertLessThan(target, 0)
+            scene.update(1 + 1.0 / 60)
+            let partial = wheel.zRotation
+            XCTAssertLessThan(partial, 0)
+            if !FestivalStyle.quiet { XCTAssertGreaterThan(partial, target) }
+            scene.showGameMenu()
+            scene.update(2)
+            XCTAssertEqual(wheel.zRotation, partial)
+            scene.handleMenu(["game-resume"])
+            for tick in 1...60 { scene.update(2 + Double(tick) / 60) }
+            XCTAssertEqual(wheel.zRotation, target, accuracy: 0.001)
+            XCTAssertEqual(barrel.zRotation * 2.5, target, accuracy: 0.001)
+        }
+    }
+
+    @MainActor
+    func testRepeatedSpinTapsSpendOnlyOneCredit() throws {
+        try withScene(configure: { $0.adventure.synchronize(completedLevels: 10) }) { scene, profiles in
+            scene.showGameMenu(); scene.handleMenu(["game-map"]); scene.handleMenu(["area-festival"])
+            scene.handleMenu(["open-wheel"])
+            let wheel = try XCTUnwrap(scene.childNode(withName: "//prize-wheel"))
+            scene.handleMenu(["wheel-spin"])
+            scene.handleMenu(["wheel-spin"])
+            XCTAssertTrue(wheel.hasActions())
+            XCTAssertEqual(profiles.makeProgress().adventure.availableSpins, 1)
+            if !FestivalStyle.quiet { XCTAssertEqual(scene.view?.preferredFramesPerSecond, 60) }
+        }
+    }
+
+    @MainActor
+    func testQuietModeShowsAlreadyDrawnPrizeOnlyOnce() throws {
+        try withScene(configure: { $0.adventure.synchronize(completedLevels: 10) }) { scene, profiles in
+            scene.showGameMenu(); scene.handleMenu(["game-map"]); scene.handleMenu(["area-festival"])
+            scene.handleMenu(["open-wheel"])
+            let wheel = try XCTUnwrap(scene.childNode(withName: "//prize-wheel"))
+            scene.updateMotionPreference(quiet: false)
+            scene.handleMenu(["wheel-spin"])
+            let awarded = try XCTUnwrap(profiles.makeProgress().adventure.lastPrize)
+            XCTAssertNotNil(wheel.action(forKey: "prize-spin"))
+            scene.updateMotionPreference(quiet: true)
+            XCTAssertNil(wheel.action(forKey: "prize-spin"))
+            let receipt = try XCTUnwrap(scene.childNode(withName: "//wheel-reward-quantity") as? SKLabelNode)
+            XCTAssertEqual(receipt.text, awarded.title + " ×1")
+            scene.updateMotionPreference(quiet: true)
+            XCTAssertTrue(scene.childNode(withName: "//wheel-reward-quantity") === receipt)
+            XCTAssertEqual(profiles.makeProgress().adventure.availableSpins, 1)
+            scene.handleMenu(["wheel-return"])
+            XCTAssertNotNil(scene.childNode(withName: "//wheel-spin"))
+        }
+    }
+
+    @MainActor
     func testPrizeWheelEarningInstructionsDoNotOverlapSpinButton() throws {
         try withScene(configure: { $0.adventure.synchronize(completedLevels: 5) }) { scene, _ in
             scene.showGameMenu(); scene.handleMenu(["game-map"]); scene.handleMenu(["area-festival"])

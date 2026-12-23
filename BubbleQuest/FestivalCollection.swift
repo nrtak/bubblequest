@@ -98,7 +98,13 @@ enum BuddyPersonality {
         }
     }
     static func loadingFrames(id: String) -> [Int] {
-        id.contains("rabbit") ? [0, 1, 2, 0] : id == "calico" ? [1, 0, 2, 0] : id == "river-otter" ? [1, 2, 0] : [1, 2, 1, 0]
+        // The summer helpers hold a painted bubble in frames 1 and 2.
+        // Use their full-body lean alone so only the actual queued color is visible.
+        switch id {
+        case "sesame-shiba", "cream-rabbit", "river-otter": return [0]
+        case "rabbit": return [0, 1, 2, 0]
+        default: return [1, 2, 1, 0]
+        }
     }
 }
 

@@ -2,6 +2,46 @@ import XCTest
 @testable import BubbleQuest
 
 final class GameProfilesTests: XCTestCase {
+    func testRenameKeepsProgressAndOneSnapshotAcrossRelaunch() throws {
+        let suite = "ProfileRename.\(UUID().uuidString)"
+        let registry = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer { registry.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: folder) }
+        let profiles = GameProfiles(registry: registry, directory: folder, namespace: suite)
+        profiles.makeProgress().recordVictory(index: 0, score: 500, stars: 3)
+        XCTAssertTrue(profiles.persistActive())
+        XCTAssertTrue(profiles.renameActive("Hana"))
+        XCTAssertTrue(profiles.renameActive("HANA"))
+        let reopened = GameProfiles(registry: registry, directory: folder, namespace: suite)
+        XCTAssertEqual(reopened.active.name, "HANA")
+        XCTAssertEqual(reopened.makeProgress().totalStars, 3)
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        XCTAssertEqual(files.count, 1)
+        let data = try Data(contentsOf: folder.appendingPathComponent(reopened.active.fileName))
+        let snapshot = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        XCTAssertEqual(snapshot["stars-0"] as? Int, 3)
+    }
+
+    func testFailedRenameKeepsOriginalNameAndSave() throws {
+        let suite = "BlockedRename.\(UUID().uuidString)"
+        let registry = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer { registry.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: folder) }
+        let profiles = GameProfiles(registry: registry, directory: folder, namespace: suite)
+        let original = profiles.active
+        profiles.makeProgress().recordVictory(index: 0, score: 500, stars: 3)
+        XCTAssertTrue(profiles.persistActive())
+        let originalURL = folder.appendingPathComponent(original.fileName)
+        let before = try Data(contentsOf: originalURL)
+        let blocked = GamePlayer(id: original.id, name: "Hana")
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent(blocked.fileName), withIntermediateDirectories: false)
+        XCTAssertFalse(profiles.renameActive(blocked.name))
+        let reopened = GameProfiles(registry: registry, directory: folder, namespace: suite)
+        XCTAssertEqual(reopened.active, original)
+        XCTAssertEqual(reopened.makeProgress().totalStars, 3)
+        XCTAssertEqual(try Data(contentsOf: originalURL), before)
+    }
+
     func testDeletingActiveProfileRemovesPreferencesAndHistoricalBackupsOnlyForThatPlayer() throws {
         let suite = "ProfileDeleteGuest.\(UUID().uuidString)"
         let registry = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -22,6 +62,9 @@ final class GameProfilesTests: XCTestCase {
         store.set(4, forKey: "musicVolume")
         progress.adventure.synchronize(completedLevels: 5)
         XCTAssertTrue(profiles.renameActive("Ren Two"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent(guest.fileName).path))
+        // Simulate a backup left by a pre-1.0 rename.
+        try Data().write(to: folder.appendingPathComponent(guest.fileName))
         try profiles.deleteActiveProfile()
         let reopened = GameProfiles(registry: registry, directory: folder, namespace: suite)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [original.fileName])

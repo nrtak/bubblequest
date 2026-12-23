@@ -66,9 +66,22 @@ final class GameProfiles {
     func renameActive(_ name: String) -> Bool {
         guard let name = Self.cleanName(name), !players.contains(where: { $0.id != active.id && $0.name.caseInsensitiveCompare(name) == .orderedSame }),
               let position = index.players.firstIndex(where: { $0.id == active.id }) else { return false }
-        index.players[position].name = name
+        let previous = index.players[position]
+        let renamed = GamePlayer(id: previous.id, name: name)
+        guard previous != renamed else { return true }
+        guard writeSnapshot(for: renamed) else { return false }
+        index.players[position] = renamed
         saveIndex()
-        persistActive()
+
+        // A case-only change can refer to the same file. Only remove a distinct old entry.
+        let manager = FileManager.default
+        if let names = try? manager.contentsOfDirectory(atPath: directory.path),
+           names.contains(previous.fileName), names.contains(renamed.fileName) {
+            let old = directory.appendingPathComponent(previous.fileName)
+            if (try? old.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+                try? manager.removeItem(at: old)
+            }
+        }
         return true
     }
 
@@ -111,11 +124,15 @@ final class GameProfiles {
     /// Named, atomic on-device snapshot alongside the normal autosave store.
     @discardableResult
     func persistActive() -> Bool {
-        let values = defaults(for: active).dictionaryRepresentation().filter { Self.isSaveKey($0.key) }
+        writeSnapshot(for: active)
+    }
+
+    private func writeSnapshot(for player: GamePlayer) -> Bool {
+        let values = defaults(for: player).dictionaryRepresentation().filter { Self.isSaveKey($0.key) }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let data = try PropertyListSerialization.data(fromPropertyList: values, format: .binary, options: 0)
-            try data.write(to: directory.appendingPathComponent(active.fileName), options: .atomic)
+            try data.write(to: directory.appendingPathComponent(player.fileName), options: .atomic)
             return true
         } catch { return false }
     }

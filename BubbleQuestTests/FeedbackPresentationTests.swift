@@ -453,6 +453,10 @@ final class FeedbackPresentationTests: XCTestCase {
                 }
                 let score = try XCTUnwrap(scene.childNode(withName: "//result-score") as? SKLabelNode)
                 XCTAssertEqual(score.text?.contains("Blossom charm saved in Album"), cleared == 19)
+                let rating = try XCTUnwrap(scene.childNode(withName: "//result-star-rating") as? SKLabelNode)
+                XCTAssertEqual(rating.text?.contains("+1 Festival spin"), cleared == 19)
+                XCTAssertLessThanOrEqual(rating.frame.width, 305)
+                XCTAssertEqual(profiles.makeProgress().adventure.availableSpins, 4)
                 XCTAssertFalse(words.contains { $0.contains("Discovered:") })
             }
         }

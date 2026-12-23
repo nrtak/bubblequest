@@ -4,6 +4,20 @@ import SpriteKit
 @testable import BubbleQuest
 
 final class GameContentTests: XCTestCase {
+    func testBuiltAppIncludesPrivacyManifestAndLocalTimingDeclarations() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let contents = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)
+        let manifest = try XCTUnwrap(contents as? [String: Any])
+        XCTAssertEqual(manifest["NSPrivacyTracking"] as? Bool, false)
+        XCTAssertEqual((manifest["NSPrivacyCollectedDataTypes"] as? [Any])?.count, 0)
+        let uses = try XCTUnwrap(manifest["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        for (category, reason) in [("UserDefaults", "CA92.1"), ("SystemBootTime", "35F9.1")] {
+            let entry = try XCTUnwrap(uses.first { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategory" + category })
+            let reasons = try XCTUnwrap(entry["NSPrivacyAccessedAPITypeReasons"] as? [String])
+            XCTAssertTrue(reasons.contains(reason))
+        }
+    }
+
     func testScoreOnlyLegacyFinalesUnlockNextPageOnce() throws {
         for index in [49, 199] {
             let suite = "LegacyFinale-\(UUID().uuidString)"

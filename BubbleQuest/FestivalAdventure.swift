@@ -122,6 +122,22 @@ struct QuestPlay: Codable {
         }
     }
 
+    func canPursue(_ goal: FestivalQuest.Goal, for quest: FestivalQuest, on board: BubbleBoard,
+                    current: Int, next: Int, shots: Int) -> Bool {
+        if satisfies(goal, for: quest) { return true }
+        switch goal {
+        case .clear: return markers?[quest.id] != nil
+        case .color(let color):
+            // A queued color absent from the board must first stick, then be removed.
+            return board.playableColors.contains(color) || (shots > 1 && (current == color || next == color))
+        case .drop:
+            // Ceiling bubbles cannot fall. Allow time to attach another bubble, including a pearl refund.
+            return shots > 1 || board.specials.values.contains(.riverPearl) ||
+                board.bubbles.keys.contains { $0.row > 0 && !board.blockers.contains($0) }
+        case .bounce: return true
+        }
+    }
+
     // Older checkpoints have no positions. Keep their original placement rule.
     private(set) var markers: [String: Cell]? = nil
 
@@ -139,6 +155,14 @@ struct QuestPlay: Codable {
             available.remove(cell)
         }
         markers = placed.isEmpty ? nil : placed
+    }
+
+    mutating func recordRemoval(matched: Set<Cell>, dropped fallen: Set<Cell>, from board: BubbleBoard) {
+        let removed = matched.union(fallen)
+        collectMarkers(at: removed)
+        // Wood has a backing color in the board model, but is not a colored bubble.
+        dropped += fallen.subtracting(board.blockers).count
+        colors.formUnion(removed.subtracting(board.blockers).compactMap { board.bubbles[$0] })
     }
 
     mutating func collectMarkers(at removed: Set<Cell>) {
@@ -242,7 +266,20 @@ final class AdventureProgress {
         state.completedLevels = completedLevels
         save()
     }
-    var availableSpins: Int { max(0, state.completedLevels / 5 + FestivalQuest.all.filter(completed).count - state.spentSpins) }
+    private static let levelsPerSpin = 5
+    var availableSpins: Int {
+        max(0, state.completedLevels / Self.levelsPerSpin + FestivalQuest.all.filter(completed).count - state.spentSpins)
+    }
+
+    var nextSpinHint: String {
+        let remaining = Self.levelsPerSpin - state.completedLevels % Self.levelsPerSpin
+        if state.completedLevels + remaining <= LevelCatalog.levels.count {
+            let levels = remaining == 1 ? "1 new level" : "\(remaining) new levels"
+            return "Clear \(levels) for a spin"
+        }
+        return FestivalQuest.all.allSatisfy(completed) ? "All spins earned" : "Finish a side quest for a spin"
+    }
+
     var rainbowGifts: Int { state.rainbowGifts }
     var bombGifts: Int { state.bombGifts }
     var equippedPin: FestivalPrize? { state.equippedPin }
@@ -274,9 +311,46 @@ final class AdventureProgress {
         return (preceding / total * 2 * .pi)..<((preceding + wheelWeight(prize)) / total * 2 * .pi)
     }
 
-    func nextLevel(_ quest: FestivalQuest, unlockedLevel: Int, savedLevel: Int? = nil) -> Int? {
+    // Preview and play use the same placement rules. The preview may include a
+    // quest that the player has not yet accepted and works on a copy of the save.
+    func placeQuestMarkers(level: Int, board: BubbleBoard, goal: PuzzleGoal,
+                           play: inout QuestPlay, including proposed: FestivalQuest? = nil) -> [FestivalQuest] {
+        let quests = FestivalQuest.all.filter { quest in
+            guard !play.collected.contains(quest.id) else { return false }
+            if quest.id == proposed?.id, !completed(quest) {
+                if case .clear = quest.goals[count(quest)] { return true }
+                return false
+            }
+            if case .clear? = activeStep(quest, level: level) { return true }
+            return false
+        }
+        let cells = board.bubbles.keys.filter {
+            board.specials[$0] == nil && !board.blockers.contains($0) && !goal.remaining.contains($0)
+        }.sorted { $0.row == $1.row ? $0.column < $1.column : $0.row > $1.row }
+        play.placeMarkers(for: quests.map(\.id), candidates: cells)
+        return quests
+    }
+
+    func nextLevel(_ quest: FestivalQuest, unlockedLevel: Int, saved: GameCheckpoint?) -> Int? {
+        guard let saved, saved.challenge != true else { return nextLevel(quest, unlockedLevel: unlockedLevel) }
+        let preferred = nextLevel(quest, unlockedLevel: unlockedLevel, savedLevel: saved.level)
+        guard preferred == saved.level, let board = saved.board else { return preferred }
+        let step = quest.goals[count(quest)]
+        var preview = saved.play
+        if case .clear = step {
+            _ = placeQuestMarkers(level: saved.level, board: board, goal: saved.goal ?? PuzzleGoal(),
+                                  play: &preview, including: quest)
+        }
+        if preview.canPursue(step, for: quest, on: board, current: saved.currentColor, next: saved.nextColor, shots: saved.shots) {
+            return preferred
+        }
+        return nextLevel(quest, unlockedLevel: unlockedLevel, excluding: saved.level)
+    }
+
+    func nextLevel(_ quest: FestivalQuest, unlockedLevel: Int, savedLevel: Int? = nil, excluding: Int? = nil) -> Int? {
         guard available(quest, unlockedLevel: unlockedLevel), !completed(quest) else { return nil }
-        let used = state.wins[quest.id] ?? []
+        var used = state.wins[quest.id] ?? []
+        if let excluding { used.append(excluding) }
         if let savedLevel, LevelCatalog.levels.indices.contains(savedLevel), savedLevel <= unlockedLevel,
            savedLevel / LevelCatalog.levelsPerArea == quest.area, !used.contains(savedLevel) { return savedLevel }
         if unlockedLevel / LevelCatalog.levelsPerArea == quest.area && !used.contains(unlockedLevel) { return unlockedLevel }

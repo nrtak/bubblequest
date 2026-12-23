@@ -3,6 +3,100 @@ import SpriteKit
 @testable import BubbleQuest
 
 final class SideQuestNavigationTests: XCTestCase {
+    func testQuestPreviewReservesExistingBadgesWithoutChangingTheSavedPuzzle() throws {
+        let suite = "QuestBadgeRoom-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let adventure = AdventureProgress(defaults: defaults)
+        let delivery = try XCTUnwrap(FestivalQuest.all.first { $0.id == "parcels" })
+        let toy = try XCTUnwrap(FestivalQuest.all.first { $0.id == "toy" })
+        let slot = Cell(row: 0, column: 3)
+        let target = Cell(row: 0, column: 4)
+        let board = BubbleBoard(bubbles: [slot: 0, target: 2])
+        var play = QuestPlay()
+        play.placeMarkers(for: [toy.id], candidates: [slot])
+        adventure.accept(toy, unlockedLevel: 6)
+        let saved = GameCheckpoint(level: 6, board: board, shots: 4, score: 90, current: 0, next: 2,
+                                   bag: [], rainbow: 1, bomb: 1, play: play, shotsFired: 3,
+                                   goal: PuzzleGoal(kind: .charms, targets: [target]))
+        XCTAssertNotNil(saved.board)
+        XCTAssertEqual(adventure.nextLevel(toy, unlockedLevel: 6, saved: saved), 6)
+        XCTAssertEqual(adventure.nextLevel(delivery, unlockedLevel: 6, saved: saved), 0)
+        XCTAssertFalse(adventure.accepted(delivery))
+        adventure.accept(delivery, unlockedLevel: 6)
+        XCTAssertEqual(adventure.nextLevel(delivery, unlockedLevel: 6, saved: saved), 0)
+        XCTAssertEqual(saved.play.markers, [toy.id: slot])
+        var resumed = saved.play
+        _ = adventure.placeQuestMarkers(level: 6, board: board, goal: try XCTUnwrap(saved.goal), play: &resumed)
+        XCTAssertEqual(resumed.markers, [toy.id: slot])
+        XCTAssertFalse(resumed.canPursue(.clear, for: delivery, on: board, current: 0, next: 2, shots: saved.shots))
+        resumed.collectMarkers(at: [slot])
+        XCTAssertTrue(resumed.canPursue(.clear, for: toy, on: board, current: 0, next: 2, shots: saved.shots))
+    }
+
+    func testRemovingWoodCannotAwardItsHiddenColorOrCountAsADroppedBubble() throws {
+        let quest = try XCTUnwrap(FestivalQuest.all.first { $0.id == "sparks" })
+        let wood = Cell(row: 1, column: 3)
+        let pink = Cell(row: 0, column: 3)
+        let blue = Cell(row: 0, column: 4)
+        let board = BubbleBoard(bubbles: [wood: 2, pink: 0, blue: 2], blockers: [wood])
+        var play = QuestPlay()
+        play.recordRemoval(matched: [pink], dropped: [wood], from: board)
+        XCTAssertEqual(play.colors, [0])
+        XCTAssertEqual(play.dropped, 0)
+        XCTAssertFalse(play.satisfies(.color(2), for: quest))
+        play.recordRemoval(matched: [], dropped: [blue], from: board)
+        XCTAssertTrue(play.satisfies(.color(2), for: quest))
+        XCTAssertEqual(play.dropped, 1)
+    }
+
+    func testQuestCannotOfferAnImpossibleSavedColorStep() throws {
+        let suite = "QuestColors-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let adventure = AdventureProgress(defaults: defaults)
+        let quest = try XCTUnwrap(FestivalQuest.all.first { $0.id == "sparks" })
+        let board = BubbleBoard(bubbles: [Cell(row: 0, column: 3): 0])
+        func saved(_ play: QuestPlay) -> GameCheckpoint {
+            GameCheckpoint(level: 80, board: board, shots: 6, score: 90, current: 0, next: 0,
+                           bag: [], rainbow: 1, bomb: 1, play: play, shotsFired: 3)
+        }
+        XCTAssertNil(adventure.nextLevel(quest, unlockedLevel: 80, saved: saved(QuestPlay())))
+        XCTAssertEqual(adventure.nextLevel(quest, unlockedLevel: 81, saved: saved(QuestPlay())), 81)
+        XCTAssertEqual(adventure.nextLevel(quest, unlockedLevel: 81, saved: saved(QuestPlay(colors: [2]))), 80)
+    }
+
+    func testLastShotDoesNotRecommendAColorOnlyInTheQueue() throws {
+        let suite = "FinalShotQuest-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let adventure = AdventureProgress(defaults: defaults)
+        let quest = try XCTUnwrap(FestivalQuest.all.first { $0.id == "sparks" })
+        let board = BubbleBoard(bubbles: [Cell(row: 0, column: 3): 0])
+        let saved = GameCheckpoint(level: 80, board: board, shots: 1, score: 90, current: 0, next: 2,
+                                   bag: [], rainbow: 1, bomb: 1, play: QuestPlay(), shotsFired: 3)
+        XCTAssertNotNil(saved.board)
+        XCTAssertEqual(adventure.nextLevel(quest, unlockedLevel: 81, saved: saved), 81)
+        XCTAssertFalse(saved.play.canPursue(.color(2), for: quest, on: board, current: 2, next: 0, shots: 1))
+        XCTAssertTrue(saved.play.canPursue(.color(2), for: quest, on: board, current: 0, next: 2, shots: 2))
+        XCTAssertTrue(saved.play.canPursue(.color(0), for: quest, on: board, current: 2, next: 0, shots: 1))
+    }
+
+    func testFinalDropNeedsAHangingBubbleOrAnExtraShot() throws {
+        let quest = try XCTUnwrap(FestivalQuest.all.first { $0.id == "picnic" })
+        let top = Cell(row: 0, column: 3), below = Cell(row: 1, column: 3)
+        let ceiling = BubbleBoard(bubbles: [top: 0])
+        func possible(_ board: BubbleBoard, shots: Int = 1, play: QuestPlay = QuestPlay()) -> Bool {
+            play.canPursue(.drop, for: quest, on: board, current: 0, next: 2, shots: shots)
+        }
+        XCTAssertFalse(possible(ceiling))
+        XCTAssertFalse(possible(BubbleBoard(bubbles: [top: 0, below: 2], blockers: [below])))
+        XCTAssertTrue(possible(BubbleBoard(bubbles: [top: 0, below: 2])))
+        XCTAssertTrue(possible(BubbleBoard(bubbles: [top: 0, Cell(row: 0, column: 4): 1], specials: [top: .riverPearl])))
+        XCTAssertTrue(possible(ceiling, shots: 2))
+        XCTAssertTrue(possible(ceiling, play: QuestPlay(dropped: 1)))
+    }
+
     func testRequestsUnlockGraduallyAndStartAtTheCurrentLevel() throws {
         let suite = "SideQuestUnlock-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

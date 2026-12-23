@@ -55,6 +55,7 @@ final class FestivalScene: SKScene {
     private var symbolTextures: [String: SKTexture] = [:]
     private let profiles: GameProfiles
     private lazy var progress = profiles.makeProgress()
+    var requestAbout: (() -> Void)?
     var requestPlayerName: ((String, @escaping (String?) -> Void) -> Void)?
     private var playersPage = 0
     private let audio = FestivalAudio()
@@ -115,7 +116,7 @@ final class FestivalScene: SKScene {
     private var loaded: SKNode?
     private var nextNode: SKNode?
     private var projectile: SKNode?
-    private var aim = CGVector(dx: 0, dy: 1)
+    private var handwheelTarget: CGFloat?
     private var aimGesture = AimGesture()
     private var guidedFlight: BubbleFlight?
     private var loadingBubble = false
@@ -154,7 +155,8 @@ final class FestivalScene: SKScene {
     private var completedQuest: FestivalQuest?
     private var selectedQuest: FestivalQuest?
     private var questArea = 0
-    private var wheelSpinning = false
+    private var pendingWheelPrize: FestivalPrize?
+    private var wheelSpinning: Bool { menuKind == "wheel" && pendingWheelPrize != nil }
     private var pendingGift: BubbleShot?
     private var hasStartedPuzzle = false
     private var freeRainbow = true
@@ -178,7 +180,8 @@ final class FestivalScene: SKScene {
     private var challengeMode = false
     private var playingChallenge = false
     private var specialToLearn: SpecialBubble?
-    private var powerObserver: NSObjectProtocol?
+    private var motionObservers: [NSObjectProtocol] = []
+    private var wasQuiet = FestivalStyle.quiet
 
     private static func defaultProfiles() -> GameProfiles {
         if ProcessInfo.processInfo.arguments.contains("--pinwheel-preview") {
@@ -202,12 +205,19 @@ final class FestivalScene: SKScene {
         super.init(coder: coder)
     }
 
-    deinit { if let powerObserver { NotificationCenter.default.removeObserver(powerObserver) } }
+    deinit {
+        for observer in motionObservers { NotificationCenter.default.removeObserver(observer) }
+    }
 
     override func didMove(to view: SKView) {
         guard children.isEmpty else { return }
         view.preferredFramesPerSecond = 60
-        powerObserver = NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in self?.updateControlLayout() }
+        let changes: [Notification.Name] = [.NSProcessInfoPowerStateDidChange, UIAccessibility.reduceMotionStatusDidChangeNotification]
+        motionObservers = changes.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.updateControlLayout()
+            }
+        }
         // Native menu artwork sits behind the transparent SpriteKit view.
         // Keep startup from covering it with an opaque scene background.
         backgroundColor = glassHost == nil ? UIColor(red: 0.12, green: 0.14, blue: 0.28, alpha: 1) : .clear
@@ -324,7 +334,7 @@ final class FestivalScene: SKScene {
     }
 
     func setActive(_ active: Bool) {
-        if !active { saveCheckpoint(); profiles.persistActive(); updateOperatorAppearance() }
+        if !active { saveCheckpoint(writeSnapshot: false); profiles.persistActive(); updateOperatorAppearance() }
         lastPressureFrame = nil
         suspended = !active
         gameRoot.removeAction(forKey: "control-help")
@@ -336,7 +346,10 @@ final class FestivalScene: SKScene {
         gameRoot.childNode(withName: "cancel-cue")?.isHidden = true
         guide.removeAllChildren()
         audio.suspend(!active)
-        if active { updateControlLayout() }
+        if active {
+            updateControlLayout()
+            restoreAimingHints()
+        }
         updateMusic()
     }
 
@@ -534,6 +547,15 @@ final class FestivalScene: SKScene {
     override func update(_ currentTime: TimeInterval) {
         let delta = lastPressureFrame.map { currentTime - $0 } ?? 0
         lastPressureFrame = currentTime
+        if let target = handwheelTarget, !suspended, levelMenu == nil, !gameRoot.isPaused,
+           let wheel = gameRoot.childNode(withName: "handwheel") {
+            wheel.zRotation = FestivalStyle.quiet ? target :
+                FestivalMotion.handwheel(from: wheel.zRotation, toward: target, delta: delta)
+            if abs(wheel.zRotation - target) < 0.001 {
+                wheel.zRotation = target
+                handwheelTarget = nil
+            }
+        }
         let canCount = !suspended && hasStartedPuzzle && attemptCounted && !finished && levelMenu == nil && ceilingOffset < BubbleGeometry.maximumCeilingOffset &&
             gameRoot.childNode(withName: "puzzle-coach") == nil && gameRoot.childNode(withName: "control-tip") == nil &&
             gameRoot.childNode(withName: "level-arrival") == nil &&
@@ -636,6 +658,7 @@ final class FestivalScene: SKScene {
         score = 0
         questPlay = QuestPlay()
         attemptCounted = false
+        handwheelTarget = nil
         gameRoot.childNode(withName: "handwheel")?.zRotation = 0
         gameRoot.childNode(withName: "cannon")?.removeAction(forKey: "cannon-recoil")
         gameRoot.childNode(withName: "cannon")?.position = origin
@@ -707,7 +730,7 @@ final class FestivalScene: SKScene {
 
     private func makeMenu(background: String) -> SKNode {
         glassHost?.reset(); gameRoot.isHidden = false
-        saveCheckpoint()
+        saveCheckpoint(writeSnapshot: false)
         profiles.persistActive()
         childNode(withName: "outgoing-menu")?.removeFromParent()
         if let outgoing = levelMenu, glassHost == nil, !FestivalStyle.quiet,
@@ -753,7 +776,7 @@ final class FestivalScene: SKScene {
         button.position = point
         button.name = name
         let secondary = (name == "result-next" && parent.childNode(withName: "result-play") != nil) || name == "home" || name == "replay-open" || name.hasPrefix("host-quest-") || name.hasPrefix("setting-") || name.contains("back") || name.hasSuffix("-close") ||
-            ["courtyard-quest", "courtyard-levels", "courtyard-return", "market-return", "buddy-later", "game-map", "game-restart", "settings", "game-music", "play-results", "tutorial", "friends", "album-open", "open-wheel", "garden-open", "daily-open"].contains(name)
+            ["courtyard-quest", "courtyard-levels", "courtyard-return", "market-return", "buddy-later", "game-map", "game-restart", "settings", "game-music", "play-results", "tutorial", "about", "friends", "album-open", "open-wheel", "garden-open", "daily-open"].contains(name)
         FestivalStyle.finishControl(button, color: secondary ? FestivalStyle.jade : FestivalStyle.vermilion)
         button.userData = ["glassRole": secondary ? "secondary" : "primary"] as NSMutableDictionary
         button.userData?["isControl"] = true
@@ -1092,16 +1115,20 @@ final class FestivalScene: SKScene {
     private func namePlayer(rename: Bool) {
         requestPlayerName?(rename ? profiles.active.name : "") { [weak self] value in
             guard let self, let value else { return }
-            guard GameProfiles.cleanName(value) != nil else {
+            guard let nickname = GameProfiles.cleanName(value) else {
                 self.showPlayers(message: "Enter a valid name, up to 24 characters.")
                 return
             }
             if rename {
-                self.showPlayers(message: self.profiles.renameActive(value) ? "Profile renamed" : "That profile name is already in use.")
+                let taken = self.profiles.players.contains {
+                    $0.id != self.profiles.active.id && $0.name.caseInsensitiveCompare(nickname) == .orderedSame
+                }
+                let failure = taken ? "That profile name is already in use." : "Couldn’t save the new name. Try again."
+                self.showPlayers(message: self.profiles.renameActive(nickname) ? "Profile renamed" : failure)
             } else {
                 // Creating a profile switches the active save immediately.
                 self.saveCheckpoint()
-                guard self.profiles.create(name: value) != nil else {
+                guard self.profiles.create(name: nickname) != nil else {
                     self.showPlayers(message: "That profile name is already in use.")
                     return
                 }
@@ -1440,7 +1467,7 @@ final class FestivalScene: SKScene {
                     detail: progress.activities.hasDailyReward(on: now) ? "Rainbow earned · Play again" : "Win a Rainbow · Free retries",
                     image: bubbleArt(index: 3), to: overlay)
         activityRow(2, name: "open-wheel", title: "Prize wheel",
-                    detail: spins == 0 ? "Win 5 new levels or finish a quest" : "\(spins) free spin" + (spins == 1 ? "" : "s"),
+                    detail: spins == 0 ? progress.adventure.nextSpinHint : "\(spins) free spin" + (spins == 1 ? "" : "s"),
                     image: prizeWheelIcon(), to: overlay)
         addTabs(to: overlay)
     }
@@ -1703,31 +1730,17 @@ final class FestivalScene: SKScene {
         loaded?.removeFromParent()
         nextNode?.removeFromParent()
         let node = shotNode(armed ?? .color(currentColor))
-        let quiet = UIAccessibility.isReduceMotionEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled
-        node.position = animateLoading && !quiet ? CGPoint(x: 113, y: 151) : origin
-        node.zPosition = animateLoading && !quiet ? 5 : 1
+        let quiet = FestivalStyle.quiet
+        let tossing = animateLoading && !quiet
+        node.position = tossing ? FestivalMotion.queuePosition : origin
+        node.setScale(tossing ? FestivalMotion.queueScale : 1)
+        node.zPosition = tossing ? 5 : 1
         gameRoot.addChild(node)
         loaded = node
-        if animateLoading {
-            loadingBubble = true
-            audio.effect("load", enabled: progress.enabled(.effects), volume: progress.effectsVolume)
-            animateCompanion(.animal, frames: BuddyPersonality.loadingFrames(id: progress.selected(.animal).id))
-            let toss = CGMutablePath()
-            toss.move(to: CGPoint(x: 113, y: 151))
-            toss.addQuadCurve(to: origin, control: CGPoint(x: 152, y: 244))
-            let transfer: SKAction = quiet ? .wait(forDuration: 0.08) : .sequence([
-                .wait(forDuration: 0.16), .follow(toss, asOffset: false, orientToPath: false, duration: 0.4)
-            ])
-            node.run(.sequence([transfer, .run { [weak self, weak node] in
-                node?.zPosition = 1
-                self?.nextNode?.isHidden = false
-                self?.loadingBubble = false
-            }]), withKey: "buddy-toss")
-        }
         let next = bubble(nextColor)
-        next.isAccessibilityElement = true; next.accessibilityLabel = "Swap bubbles"; next.accessibilityTraits = .button
+        next.isAccessibilityElement = !animateLoading; next.accessibilityLabel = "Swap bubbles"; next.accessibilityTraits = .button
         next.name = "swap-bubble"
-        next.setScale(0.85)
+        next.setScale(FestivalMotion.queueScale)
         let swap = SKShapeNode(circleOfRadius: 11)
         swap.fillColor = FestivalStyle.ink; swap.strokeColor = .white; swap.lineWidth = 1.5
         swap.position = CGPoint(x: 18, y: -13); swap.zPosition = 6
@@ -1736,10 +1749,49 @@ final class FestivalScene: SKScene {
         let queueRing = SKShapeNode(circleOfRadius: 25)
         queueRing.fillColor = UIColor.white.withAlphaComponent(0.85); queueRing.strokeColor = .systemYellow
         queueRing.lineWidth = 2; queueRing.zPosition = -1; next.addChild(queueRing)
-        next.position = CGPoint(x: 113, y: 151)
-        next.isHidden = animateLoading && !quiet
+        next.position = FestivalMotion.queuePosition
+        next.alpha = tossing ? 0 : 1
         gameRoot.addChild(next)
         nextNode = next
+
+        loadingBubble = animateLoading
+        guard animateLoading else { return }
+        audio.effect("load", enabled: progress.enabled(.effects), volume: progress.effectsVolume)
+        let socket = origin
+        let transfer: SKAction
+        if quiet {
+            transfer = .wait(forDuration: 0.08)
+        } else {
+            animateCompanion(.animal, frames: BuddyPersonality.loadingFrames(id: progress.selected(.animal).id))
+            if let helper = gameRoot.childNode(withName: "companion-0"), helper.action(forKey: "helper-cheer") == nil {
+                // A small lean from the feet. A matching shot already has its own hop or tilt.
+                let lean = SKAction.rotate(toAngle: -0.06, duration: 0.14)
+                let settle = SKAction.rotate(toAngle: 0, duration: 0.23)
+                lean.timingMode = .easeInEaseOut
+                settle.timingMode = .easeInEaseOut
+                helper.run(.sequence([lean, settle]), withKey: "helper-toss")
+            }
+            transfer = .customAction(withDuration: FestivalMotion.tossDuration) { [weak next] bubble, elapsed in
+                let pose = FestivalMotion.toss(at: elapsed, into: socket)
+                bubble.position = pose.position
+                bubble.setScale(pose.scale)
+                next?.alpha = pose.queueAlpha
+            }
+        }
+        node.run(.sequence([transfer, .run { [weak self, weak node] in
+            guard let node else { return }
+            self?.finishHandoff(node)
+        }]), withKey: "buddy-toss")
+    }
+
+    private func finishHandoff(_ node: SKNode) {
+        guard loadingBubble, loaded === node else { return }
+        node.position = origin
+        node.setScale(1)
+        node.zPosition = 1
+        nextNode?.alpha = 1
+        nextNode?.isAccessibilityElement = true
+        loadingBubble = false
     }
 
     private func refreshHUD() {
@@ -1770,11 +1822,9 @@ final class FestivalScene: SKScene {
         gameRoot.childNode(withName: "cancel-cue")?.isHidden = !aimGesture.shouldCancel
         if aimGesture.shouldCancel { return }
         let angle = aimGesture.angle
-        aim = CGVector(dx: sin(angle), dy: cos(angle))
+        // The barrel and guide must track the finger exactly. Only the handwheel trails.
         gameRoot.childNode(withName: "cannon")?.zRotation = -CGFloat(angle)
-        gameRoot.childNode(withName: "handwheel")?.zRotation = -CGFloat(angle) * 2.5
-        animateCompanion(.human, frames: [1, 2])
-        guide.removeAllChildren()
+        handwheelTarget = -CGFloat(angle) * 2.5
         clearShotFeedback()
         guard progress.enabled(.guide) else { return }
         let flight = BubbleGeometry.flight(angle: angle, board: board, ceilingOffset: ceilingOffset)
@@ -1837,6 +1887,7 @@ final class FestivalScene: SKScene {
         let location = touch.location(in: self)
         let names = interactionNames(at: location)
         if levelMenu != nil {
+            guard !wheelSpinning else { return }
             if menuKind == "level-briefing", warnedSave != nil, names.contains("briefing-play"),
                ProcessInfo.processInfo.systemUptime < replacementReadyAt { return }
             menuControlFeedback(names)
@@ -1858,21 +1909,48 @@ final class FestivalScene: SKScene {
         }
 
         if consumeReadyTap() { return }
+        guard projectile == nil, !loadingBubble, !ceilingMoving else { return }
         if !challengeMode, let control = names.first(where: { ["rainbow", "bomb"].contains($0) }) {
             gameRoot.run(.sequence([.wait(forDuration: 0.55), .run { [weak self] in self?.showControlHelp(control) }]), withKey: "control-help")
         }
 
-        guard projectile == nil, !loadingBubble, !ceilingMoving else { return }
-        if names.contains("rainbow") && rainbowLeft > 0 { armed = armed == .rainbow ? nil : .rainbow; reload(); refreshHUD(); return }
-        if names.contains("bomb") && bombLeft > 0 { armed = armed == .bomb ? nil : .bomb; reload(); refreshHUD(); return }
-        if names.contains("swap-bubble") { armed = nil; swap(&currentColor, &nextColor); reload(); refreshHUD(); return }
+        if let control = names.first(where: { ["rainbow", "bomb", "swap-bubble"].contains($0) }) {
+            selectShotControl(control)
+            return
+        }
         guard location.y > CGFloat(AimGesture.cancelLine) && location.y < 722 else { return }
         aiming = true
-        gameRoot.childNode(withName: "puzzle-coach")?.removeFromParent()
+        gameRoot.childNode(withName: "puzzle-coach")?.isHidden = true
         gameRoot.childNode(withName: "control-tip")?.removeFromParent()
         aimTouch = touch
+        animateCompanion(.human, frames: [1, 2])
         aimGesture.begin(at: BubblePoint(x: Double(location.x), y: Double(location.y)))
         updateAim(location)
+    }
+
+    internal func selectShotControl(_ name: String) {
+        guard hasStartedPuzzle, !awaitingReadyTap, !suspended, !finished, !aiming,
+              levelMenu == nil, projectile == nil, !loadingBubble, !ceilingMoving else { return }
+        switch name {
+        case "rainbow" where !challengeMode && rainbowLeft > 0:
+            armed = armed == .rainbow ? nil : .rainbow
+        case "bomb" where !challengeMode && bombLeft > 0:
+            armed = armed == .bomb ? nil : .bomb
+        case "swap-bubble":
+            armed = nil
+            swap(&currentColor, &nextColor)
+        default: return
+        }
+        gameRoot.childNode(withName: "control-tip")?.removeFromParent()
+        reload()
+        refreshHUD()
+        showPracticeHint()
+    }
+
+    private func restoreAimingHints() {
+        guard levelMenu == nil, hasStartedPuzzle, !finished, !suspended else { return }
+        gameRoot.childNode(withName: "puzzle-coach")?.isHidden = false
+        showPracticeHint()
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -1889,6 +1967,7 @@ final class FestivalScene: SKScene {
         aimTouch = nil
         gameRoot.childNode(withName: "cancel-cue")?.isHidden = true
         guide.removeAllChildren()
+        restoreAimingHints()
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -1904,7 +1983,10 @@ final class FestivalScene: SKScene {
         gameRoot.childNode(withName: "cancel-cue")?.isHidden = true
         let preview = guidedFlight
         guidedFlight = nil
-        guard let angle = aimGesture.end(at: BubblePoint(x: Double(lift.x), y: Double(lift.y))) else { return }
+        guard let angle = aimGesture.end(at: BubblePoint(x: Double(lift.x), y: Double(lift.y))) else {
+            restoreAimingHints()
+            return
+        }
         launchShot(angle: angle, preview: preview)
     }
 
@@ -2042,9 +2124,10 @@ final class FestivalScene: SKScene {
         playfield.addChild(shot)
         nodes[cell] = shot
         projectile = nil
-        let oldColors = board.bubbles
-        let oldSpecials = board.specials
-        let oldArmor = board.armor
+        let previousBoard = board
+        let oldColors = previousBoard.bubbles
+        let oldSpecials = previousBoard.specials
+        let oldArmor = previousBoard.armor
         let result = board.place(kind, at: cell)
         let rescued = puzzleGoal.remaining.intersection(result.matched.union(result.dropped))
         let completingObjective = !puzzleGoal.remaining.isEmpty && rescued == puzzleGoal.remaining
@@ -2065,12 +2148,10 @@ final class FestivalScene: SKScene {
         let bankBonus = PuzzleRewards.bankBonus(bounces: shotBankCount, removed: result.matched.count + result.dropped.count)
         if bankBonus > 0 { bankMatches += 1; score += bankBonus }
         let previousItems = questPlay.collected
-        questPlay.collectMarkers(at: result.matched.union(result.dropped))
+        questPlay.recordRemoval(matched: result.matched, dropped: result.dropped, from: previousBoard)
         if !challengeMode && level == 0 && !result.matched.isEmpty {
             progress.practiceDone = true; gameRoot.childNode(withName: "practice-caption")?.removeFromParent()
         }
-        questPlay.dropped += result.dropped.count
-        questPlay.colors.formUnion(result.matched.union(result.dropped).compactMap { oldColors[$0] })
         let refunds = result.matched.filter { oldSpecials[$0] == .riverPearl }.count
         shots = min(attemptShotBudget, shots + refunds)
         let quiet = UIAccessibility.isReduceMotionEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -2136,6 +2217,7 @@ final class FestivalScene: SKScene {
     private func finish(success: Bool, lastLantern: CGPoint? = nil) {
         guard !finished else { return }
         let previousBest = progress.bestScore(level)
+        let spinsBeforePuzzle = progress.adventure.availableSpins
         var newChallengeRibbon = false
         residentMilestone = nil
         milestoneVisitTitle = nil
@@ -2217,7 +2299,8 @@ final class FestivalScene: SKScene {
                 gameRoot.childNode(withName: "companion-\(index)")?.run(.sequence([.rotate(byAngle: 0.08, duration: 0.15), .rotate(byAngle: -0.08, duration: 0.15)]))
             }
         }
-        showPuzzleResult(success: success, newBest: success && !challengeMode && score > previousBest, newChallengeRibbon: newChallengeRibbon, lastLantern: lastLantern)
+        showPuzzleResult(success: success, newBest: success && !challengeMode && score > previousBest, newChallengeRibbon: newChallengeRibbon,
+                         earnedSpins: progress.adventure.availableSpins - spinsBeforePuzzle, lastLantern: lastLantern)
         refreshCounters()
         profiles.persistActive()
     }
@@ -2477,8 +2560,7 @@ private extension FestivalScene {
         } else {
             let step = progress.adventure.count(quest)
             let saved = progress.checkpoint
-            let next = progress.adventure.nextLevel(quest, unlockedLevel: progress.unlockedLevel,
-                                                    savedLevel: saved?.challenge == true ? nil : saved?.level)
+            let next = progress.adventure.nextLevel(quest, unlockedLevel: progress.unlockedLevel, saved: saved)
             let accepted = progress.adventure.accepted(quest)
             let title = quest.conversation(step: step)
             menuText(title, at: CGPoint(x: 195, y: 458), size: 17, width: 308, color: FestivalStyle.selection, in: overlay)
@@ -2504,6 +2586,12 @@ private extension FestivalScene {
                 let action = accepted ? verb : "Accept & " + verb.lowercased()
                 menuButton("\(action) level \(next + 1)", name: accepted ? "quest-play" : "quest-accept",
                            point: CGPoint(x: 195, y: 204), parent: overlay, height: 54)
+            } else {
+                let note = panel(width: 330, height: 52, point: CGPoint(x: 195, y: 204), parent: overlay)
+                menuText("Finish your saved level first.", at: CGPoint(x: 0, y: 9), size: 16,
+                         width: 300, color: .white, in: note)
+                menuText("Then return here for the next step.", at: CGPoint(x: 0, y: -10), size: 14,
+                         width: 300, color: .white, in: note)
             }
         }
         menuButton(celebrationAfterQuest ? "See the celebration" : progress.adventure.accepted(quest) ? "Back" : "Maybe later", name: "quest-dialogue-back", point: CGPoint(x: 195, y: 104), parent: overlay, width: celebrationAfterQuest ? 248 : 160, height: 44)
@@ -2576,14 +2664,22 @@ private extension FestivalScene {
         "Saved boosters: Rainbow ×\(progress.adventure.rainbowGifts) • Bomb ×\(progress.adventure.bombGifts)"
     }
 
+    private func updateSpinCount(_ label: SKLabelNode) {
+        let spins = progress.adventure.availableSpins
+        label.text = spins == 0 ? progress.adventure.nextSpinHint : "Free spins: \(spins)"
+        label.fontSize = 20
+        fitLabel(label, width: 304)
+    }
+
     func showWheel() {
-        menuKind = "wheel"; wheelSpinning = false
+        menuKind = "wheel"
+        pendingWheelPrize = nil
         let overlay = makeMenu(background: LevelCatalog.areas[mapArea].background)
         panel(width: 342, height: 112, point: CGPoint(x: 195, y: 718), parent: overlay)
         label("Festival Prize Wheel", size: 26, point: CGPoint(x: 195, y: 731), parent: overlay)
         let credits = SKLabelNode(fontNamed: "AvenirNext-Bold")
-        credits.name = "wheel-credits"; credits.fontSize = 20
-        credits.text = "Free spins: \(progress.adventure.availableSpins)"
+        credits.name = "wheel-credits"
+        updateSpinCount(credits)
         credits.position = CGPoint(x: 195, y: 694); overlay.addChild(credits)
         let wheel = SKNode(); wheel.name = "prize-wheel"; wheel.position = CGPoint(x: 195, y: 478)
         overlay.addChild(wheel)
@@ -2632,21 +2728,34 @@ private extension FestivalScene {
         // Capture sectors before draw changes ownership and therefore future odds.
         let sectors = Dictionary(uniqueKeysWithValues: FestivalPrize.allCases.map { ($0, progress.adventure.wheelSector(for: $0)) })
         guard let prize = progress.adventure.draw(using: &random), let sector = sectors[prize] else { return }
-        wheelSpinning = true
-        (overlay.childNode(withName: "wheel-credits") as? SKLabelNode)?.text = "Free spins: \(progress.adventure.availableSpins)"
+        pendingWheelPrize = prize
+        if let credits = overlay.childNode(withName: "wheel-credits") as? SKLabelNode {
+            updateSpinCount(credits)
+        }
         overlay.childNode(withName: "wheel-spin")?.alpha = 0.4
-        var angle = CGFloat.pi / 2 - CGFloat((sector.lowerBound + sector.upperBound) / 2) - wheel.zRotation.truncatingRemainder(dividingBy: .pi * 2)
-        while angle < 0 { angle += .pi * 2 }
-        let quiet = UIAccessibility.isReduceMotionEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled
-        let spin = SKAction.rotate(byAngle: quiet ? angle : .pi * 8 + angle, duration: quiet ? 0.3 : 2.8); spin.timingMode = .easeOut
-        wheel.run(.sequence([spin, .run { [weak self, weak overlay] in
-            guard let self else { return }
-            self.wheelSpinning = false
-            (overlay?.childNode(withName: "wheel-result") as? SKLabelNode)?.text = "You won: \(prize.title)!"
-            overlay?.childNode(withName: "wheel-spin")?.alpha = self.progress.adventure.availableSpins > 0 ? 1 : 0.4
-            self.showWheelReward(prize)
-            self.audio.effect("victory", enabled: self.progress.enabled(.effects), volume: self.progress.effectsVolume)
-        }]))
+        let quiet = FestivalStyle.quiet
+        if !quiet { view?.preferredFramesPerSecond = 60 }
+        let start = wheel.zRotation
+        let center = CGFloat((sector.lowerBound + sector.upperBound) / 2)
+        let angle = FestivalMotion.spinAngle(from: start, sectorCenter: center, quiet: quiet)
+        let duration: TimeInterval = quiet ? 0.3 : 2.8
+        let spin = SKAction.customAction(withDuration: duration) { node, elapsed in
+            let t = elapsed / CGFloat(duration)
+            node.zRotation = start + angle * FestivalMotion.spinProgress(t)
+        }
+        wheel.run(.sequence([spin, .run { [weak self, weak overlay, weak wheel] in
+            guard let self, let overlay, self.levelMenu === overlay else { return }
+            wheel?.zRotation = start + angle
+            self.finishWheelSpin()
+        }]), withKey: "prize-spin")
+    }
+
+    private func finishWheelSpin() {
+        // The draw already spent the credit and saved the reward. Only present it once.
+        guard menuKind == "wheel", let prize = pendingWheelPrize else { return }
+        pendingWheelPrize = nil
+        showWheelReward(prize)
+        audio.effect("victory", enabled: progress.enabled(.effects), volume: progress.effectsVolume)
     }
 
     func showCompanionPreview(_ companion: Companion) {
@@ -2724,8 +2833,8 @@ private extension FestivalScene {
         switch prize {
         case .rainbow, .bomb:
             message = prize == .rainbow
-                ? "Matches any color. Your free Rainbow is used before this saved one."
-                : "Clears nearby bubbles. Your free Bomb is used before this saved one."
+                ? "Pops the largest nearby color group. Your free Rainbow goes first."
+                : "Clears nearby bubbles. Your free Bomb goes first."
         case .lanternColors:
             message = "Open Garden in Collection and place the bunting in a spot to hang it at the festival."
         default:
@@ -2804,7 +2913,10 @@ private extension FestivalScene {
     }
 
     func showPracticeHint() {
-        guard hasStartedPuzzle, !finished, levelMenu == nil, !challengeMode, level == 0, !progress.practiceDone, progress.stars(0) == 0 else { return }
+        for node in guide.children where node.name == "practice-match" { node.removeFromParent() }
+        guard hasStartedPuzzle, !finished, levelMenu == nil, !challengeMode, level == 0,
+              armed == nil, projectile == nil, !aiming, progress.enabled(.guide),
+              !progress.practiceDone, progress.stars(0) == 0 else { return }
         var best: (Int, Set<Cell>)?
         for angle in stride(from: -1.2, through: 1.2, by: 0.08) {
             guard let landing = BubbleGeometry.flight(angle: angle, board: board, ceilingOffset: ceilingOffset).landing else { continue }
@@ -2814,6 +2926,7 @@ private extension FestivalScene {
         }
         for cell in best?.1 ?? [] where board.bubbles[cell] != nil {
             let glow = SKShapeNode(circleOfRadius: 24)
+            glow.name = "practice-match"
             glow.position = point(cell); glow.strokeColor = .systemYellow; glow.lineWidth = 3; glow.fillColor = .clear
             guide.addChild(glow)
             if !FestivalStyle.quiet { glow.run(.repeatForever(.sequence([.fadeAlpha(to: 0.45, duration: 0.6), .fadeAlpha(to: 1, duration: 0.6)]))) }
@@ -2854,7 +2967,7 @@ private extension FestivalScene {
         menuButton("Back to replay goals", name: "challenge-back", point: CGPoint(x: 195, y: 160), parent: overlay, height: 44)
     }
 
-    func saveCheckpoint() {
+    func saveCheckpoint(writeSnapshot: Bool = true) {
         // A menu already saved the board on entry. Browsing must not overwrite a newer checkpoint.
         guard levelMenu == nil, generatedLevel?.index == level, playingChallenge == challengeMode, playingDailyKey == dailyPuzzle?.day else { return }
         // Finish an already committed shot before pausing or leaving the puzzle.
@@ -2869,7 +2982,7 @@ private extension FestivalScene {
                                      freeRainbow: freeRainbow, freeBomb: freeBomb, ceilingOffset: ceilingOffset, shotsFired: shotsFired, pressureSeed: pressureSeed, layoutSeed: layoutSeed, goal: puzzleGoal, bankMatches: bankMatches, boosterShots: boosterShots, balanceVersion: pressureBalanceVersion, shotBudget: attemptShotBudget, tryStarted: attemptCounted, timedCeilingElapsed: timedPressure.elapsed, timedCeilingDrops: timedPressure.drops)
         if let dailyPuzzle { progress.activities.save(checkpoint, for: dailyPuzzle) }
         else { progress.save(checkpoint) }
-        profiles.persistActive()
+        if writeSnapshot { profiles.persistActive() }
     }
 
     func specialBubble(_ kind: SpecialBubble) -> SKNode {
@@ -2886,13 +2999,7 @@ private extension FestivalScene {
 
     func addQuestMarker() {
         guard !challengeMode else { return }
-        let quests = FestivalQuest.all.filter { quest in
-            guard case .clear? = progress.adventure.activeStep(quest, level: level) else { return false }
-            return !questPlay.collected.contains(quest.id)
-        }
-        let cells = board.bubbles.keys.filter { board.specials[$0] == nil && !board.blockers.contains($0) && !puzzleGoal.remaining.contains($0) }
-            .sorted { $0.row == $1.row ? $0.column < $1.column : $0.row > $1.row }
-        questPlay.placeMarkers(for: quests.map(\.id), candidates: cells)
+        let quests = progress.adventure.placeQuestMarkers(level: level, board: board, goal: puzzleGoal, play: &questPlay)
         for quest in quests {
             guard let cell = questPlay.markers?[quest.id], let bubble = nodes[cell] else { continue }
             let marker = SKShapeNode(circleOfRadius: 8)
@@ -2930,9 +3037,10 @@ private extension FestivalScene {
         }
         gameRoot.childNode(withName: "booster-tray")?.position.x = leftHanded ? 93.5 : 296.5
         gameRoot.childNode(withName: "control-dock")?.position.x = 195
-        view?.preferredFramesPerSecond = levelMenu != nil || ProcessInfo.processInfo.isLowPowerModeEnabled ? 30 : 60
-        let quiet = UIAccessibility.isReduceMotionEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled
-        updateCompanionMotion(quiet: quiet)
+        let quiet = FestivalStyle.quiet
+        updateMotionPreference(quiet: quiet)
+        let animating = levelMenu == nil || (menuKind == "wheel" && wheelSpinning && !quiet)
+        view?.preferredFramesPerSecond = animating && !ProcessInfo.processInfo.isLowPowerModeEnabled ? 60 : 30
         let quietScenery = quiet || activeLevel.hasCalmGameplayArtwork
         gameRoot.childNode(withName: "ambient")?.isHidden = quietScenery
         gameRoot.childNode(withName: "ambient")?.isPaused = quietScenery
@@ -2948,13 +3056,43 @@ private extension FestivalScene {
         }
     }
 
+    internal func updateMotionPreference(quiet: Bool) {
+        updateCompanionMotion(quiet: quiet)
+        let enteringQuietMode = quiet && !wasQuiet
+        wasQuiet = quiet
+        guard enteringQuietMode else { return }
+
+        // Finish only the artwork. Never launch another shot, replace a color or redraw a prize.
+        if loadingBubble, let loaded {
+            loaded.removeAction(forKey: "buddy-toss")
+            finishHandoff(loaded)
+        }
+        if let target = handwheelTarget {
+            gameRoot.childNode(withName: "handwheel")?.zRotation = target
+            handwheelTarget = nil
+        }
+        if let cannon = gameRoot.childNode(withName: "cannon") {
+            cannon.removeAction(forKey: "cannon-recoil")
+            cannon.position = origin
+        }
+        if wheelSpinning {
+            levelMenu?.childNode(withName: "prize-wheel")?.removeAction(forKey: "prize-spin")
+            finishWheelSpin()
+        }
+    }
+
     private func animateHelper(_ animal: SKNode, celebration: BuddyPersonality.Celebration?) {
         guard animal.action(forKey: "helper-cheer") == nil else { return }
+        func easedPair(_ lift: SKAction, _ land: SKAction) -> SKAction {
+            lift.timingMode = .easeInEaseOut
+            land.timingMode = .easeInEaseOut
+            return .sequence([lift, land])
+        }
         func hop(_ amount: CGFloat) -> SKAction {
-            .sequence([.moveBy(x: 0, y: amount, duration: 0.12), .moveBy(x: 0, y: -amount, duration: 0.12)])
+            easedPair(.moveBy(x: 0, y: amount, duration: 0.12), .moveBy(x: 0, y: -amount, duration: 0.12))
         }
         func tilt(_ angle: CGFloat) -> SKAction {
-            .sequence([.rotate(byAngle: angle, duration: 0.12), .rotate(byAngle: -angle, duration: 0.12)])
+            easedPair(.rotate(byAngle: angle, duration: 0.12), .rotate(byAngle: -angle, duration: 0.12))
         }
         let cheer: SKAction
         switch celebration {
@@ -2976,6 +3114,10 @@ private extension FestivalScene {
         }
         if let animal = gameRoot.childNode(withName: "companion-0") as? SKSpriteNode {
             animal.removeAction(forKey: "idle-expression")
+            // A pause may have interrupted a blink before its restore frame.
+            if animal.action(forKey: "loading") == nil {
+                animal.texture = companionTexture(progress.selected(.animal), frame: 0)
+            }
             if !quiet {
                 animal.run(.repeatForever(.sequence([
                     .wait(forDuration: 6.5, withRange: 2),
@@ -3104,8 +3246,13 @@ private extension FestivalScene {
         if frames == [1, 2], sprite.action(forKey: key) != nil { return }
         sprite.removeAction(forKey: key)
         let friend = progress.selected(kind)
-        let animation = SKAction.animate(with: frames.map { companionTexture(friend, frame: $0, glance: kind == .human && frames == [1, 2]) }, timePerFrame: 0.16, resize: false, restore: true)
-        sprite.run(repeating ? .repeatForever(animation) : animation, withKey: key)
+        let loading = kind == .animal && loadingBubble
+        let frameTime = loading ? FestivalMotion.tossDuration / Double(max(1, frames.count)) : 0.16
+        let textures = frames.map { companionTexture(friend, frame: $0, glance: kind == .human && frames == [1, 2]) }
+        let animation = SKAction.animate(with: textures, timePerFrame: frameTime, resize: false, restore: false)
+        // Returning to the base pose explicitly avoids restoring an interrupted blink or glance.
+        let rest = SKAction.setTexture(companionTexture(friend, frame: 0))
+        sprite.run(repeating ? .repeatForever(animation) : .sequence([animation, rest]), withKey: key)
     }
 
     func updateMachineStyle() {
@@ -3180,7 +3327,11 @@ private extension FestivalScene {
     internal func idleExpressionTexture(_ friend: Companion) -> SKTexture {
         // Newer sheets have no glance atlas. Use their connected, open-eyed gesture
         // instead of asking for a glance texture that would silently stay unchanged.
-        friend.atlasIndex >= 6 ? companionTexture(friend, frame: 1) : companionTexture(friend, frame: 0, glance: true)
+        if friend.kind == .animal && friend.atlasIndex >= 12 {
+            // The two middle poses on this sheet already contain a painted blue bubble.
+            return companionTexture(friend, frame: 0)
+        }
+        return friend.atlasIndex >= 6 ? companionTexture(friend, frame: 1) : companionTexture(friend, frame: 0, glance: true)
     }
 
     func updateOperatorAppearance(quietMotion: Bool? = nil) {
@@ -3320,7 +3471,11 @@ private extension FestivalScene {
             label(quest.title, size: 17, point: CGPoint(x: 195, y: cursor), parent: overlay)
             let step = progress.adventure.count(quest)
             let done = questPlay.satisfies(quest.goals[step], for: quest)
-            let task = done ? "Done! Win this level to count the step." : quest.instruction(step: step)
+            let task: String
+            if done { task = "Done! Win this level to count the step." }
+            else if questPlay.canPursue(quest.goals[step], for: quest, on: board, current: currentColor, next: nextColor, shots: shots) {
+                task = quest.instruction(step: step)
+            } else { task = "Try this step in another level here." }
             let detail = paragraph("Step \(step + 1)/\(quest.steps.count) · " + task, y: cursor - 20, parent: overlay)
             detail.fontSize = 15; detail.verticalAlignmentMode = .top
             cursor = detail.frame.minY - 30
@@ -3331,7 +3486,11 @@ private extension FestivalScene {
     func cannonFeedback() {
         guard !UIAccessibility.isReduceMotionEnabled && !ProcessInfo.processInfo.isLowPowerModeEnabled,
               let cannon = gameRoot.childNode(withName: "cannon") else { return }
-        cannon.run(.sequence([.moveBy(x: 0, y: -3, duration: 0.05), .moveBy(x: 0, y: 3, duration: 0.13)]), withKey: "cannon-recoil")
+        let kick = SKAction.moveTo(y: origin.y - 3, duration: 0.05)
+        let recover = SKAction.moveTo(y: origin.y, duration: 0.13)
+        kick.timingMode = .easeOut
+        recover.timingMode = .easeInEaseOut
+        cannon.run(.sequence([kick, recover]), withKey: "cannon-recoil")
         let glow = SKShapeNode(circleOfRadius: 18)
         glow.position = cannon.convert(CGPoint(x: 0, y: 30), to: gameRoot)
         glow.strokeColor = .systemYellow; glow.fillColor = .clear; glow.lineWidth = 3; glow.alpha = 0.55
@@ -3400,7 +3559,7 @@ private extension FestivalScene {
         banner.run(.sequence([.wait(forDuration: 0.9), .fadeOut(withDuration: 0.2), .removeFromParent()]))
     }
 
-    func showPuzzleResult(success: Bool, newBest: Bool, newChallengeRibbon: Bool, lastLantern: CGPoint? = nil) {
+    func showPuzzleResult(success: Bool, newBest: Bool, newChallengeRibbon: Bool, earnedSpins: Int, lastLantern: CGPoint? = nil) {
         let quiet = UIAccessibility.isReduceMotionEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled
         let area = level / LevelCatalog.levelsPerArea
         let project = progress.festivalProject(area: area)
@@ -3488,7 +3647,14 @@ private extension FestivalScene {
                     star.run(.sequence([.wait(forDuration: 0.08 + Double(index) * 0.08), .scale(to: 1.1, duration: 0.12), .scale(to: 1, duration: 0.1)]))
                 }
             }
-            let rating = feedbackText("\(stars) out of \(PuzzleRating.maximumStars) stars", size: 17, at: CGPoint(x: 0, y: top - 174), parent: card)
+            var ratingText = "\(stars) out of \(PuzzleRating.maximumStars) stars"
+            if earnedSpins > 0 {
+                let prize = earnedSpins == 1 ? "1 Festival spin" : "\(earnedSpins) Festival spins"
+                ratingText = "\(stars)/\(PuzzleRating.maximumStars) stars · +\(prize)"
+            }
+            let rating = feedbackText(ratingText, size: 17, at: CGPoint(x: 0, y: top - 174), parent: card)
+            rating.numberOfLines = 1
+            fitLabel(rating, width: 282)
             rating.name = "result-star-rating"
             var scoreLine = (newBest ? "New best • " : "Score ") + String(score)
             if earnedCourtyardSouvenir {
@@ -4051,14 +4217,24 @@ private extension FestivalScene {
         let innerRim = SKShapeNode(circleOfRadius: 20)
         innerRim.fillColor = .clear; innerRim.strokeColor = FestivalStyle.brass.withAlphaComponent(0.42)
         innerRim.lineWidth = 1; wheel.addChild(innerRim)
-        for index in 0..<6 {
+        // Each bar crosses the hub. Drawing the opposite bar again doubles its edges.
+        for index in 0..<3 {
             let spoke = SKShapeNode(rectOf: CGSize(width: 4, height: 37), cornerRadius: 2)
             spoke.zRotation = CGFloat(index) * .pi / 3
             spoke.fillColor = UIColor(red: 0.89, green: 0.69, blue: 0.4, alpha: 1)
             FestivalStyle.finish(spoke, as: .brass)
+            spoke.zPosition = 0.1
             wheel.addChild(spoke)
         }
+        // One grip breaks the sixfold symmetry so fast turns still read in the right direction.
+        let grip = SKShapeNode(circleOfRadius: 3.5)
+        grip.position = CGPoint(x: 0, y: 17)
+        grip.fillColor = FestivalStyle.cream
+        FestivalStyle.finish(grip, as: .brass)
+        grip.zPosition = 0.2
+        wheel.addChild(grip)
         let hub = SKShapeNode(circleOfRadius: 4)
+        hub.zPosition = 0.2
         hub.fillColor = FestivalStyle.brass; FestivalStyle.finish(hub, as: .brass)
         wheel.addChild(hub)
         gameRoot.addChild(wheel)
@@ -4520,7 +4696,9 @@ private extension FestivalScene {
         hint.name = "puzzle-coach"; hint.zPosition = 16
         let message = readyTap ? "Tap to start" : "Drag to aim · Release to shoot"
         let context: String?
-        if !progress.tutorialSeen { context = "Match 3 bubbles of the same color" }
+        if readyTap && !progress.tutorialSeen && dailyPuzzle == nil && !challengeMode {
+            context = "Level \(level + 1) · \(currentMission?.hudTitle ?? puzzleGoal.kind.hudTitle)"
+        } else if !progress.tutorialSeen { context = "Match 3 bubbles of the same color" }
         else if readyTap, let beat = storyBeat() {
             let stop = level - beat.project.levels.lowerBound
             context = stop == 0 ? beat.project.title : beat.project.residentName + " · " + beat.project.milestones[stop / 5]
@@ -4659,8 +4837,10 @@ private extension FestivalScene {
         menuButton("How to play", name: "tutorial", point: CGPoint(x: -81, y: -220), parent: card, width: 154, height: 48)
         menuButton("Play history", name: "play-results", point: CGPoint(x: 81, y: -220), parent: card, width: 154, height: 48)
         let paused = returnMenu == "game-menu"
+        menuButton("About & privacy", name: "about", point: CGPoint(x: paused ? -81 : 0, y: -278),
+                   parent: card, width: paused ? 154 : 312, height: 48)
         if paused {
-            menuButton("Restart puzzle", name: "game-restart", point: CGPoint(x: 0, y: -278), parent: card, width: 310, height: 46)
+            menuButton("Restart puzzle", name: "game-restart", point: CGPoint(x: 81, y: -278), parent: card, width: 154, height: 48)
         }
         menuButton(paused ? "Back to pause" : "Main menu", name: paused ? "back" : "home",
                    point: CGPoint(x: 195, y: 81), parent: overlay, width: 224, height: 52)
@@ -4722,9 +4902,9 @@ private extension FestivalScene {
         menuKind = "tutorial"
         let overlay = makeMenu(background: "festival-courtyard")
         let titles = ["Aim and pop", "Try a wall bounce", "A little extra help", "Festival surprises"]
-        let bodies = ["Drag to aim. Release to shoot, or drag back down to cancel. Match three bubbles with the same color and center symbol. The overhead press pushes the bubbles down. If a hanging bubble crosses the red line, the level ends.",
-                      "Use the walls to reach tricky spots. Pop a supporting group to drop the bubbles below it. Tap the goal counter to check your objective. Tap Pause for settings. Tap the bubble your animal helper holds to swap it with the loaded bubble.",
-                      "Rainbow pops the largest neighboring color group. Bomb clears nearby bubbles. Their badges show how many you have. Tap one to prepare it, then shoot to use it. Tap it again to cancel. Hold an icon for help!"]
+        let bodies = ["Match 3 or more bubbles of the same color. Drag to aim and release to shoot. Drag back down to cancel. Tap the goal at the top to check what you need to win.",
+                      "Bounce shots off the side walls. Pop a group to drop bubbles hanging from it. The press moves the board down. Keep hanging bubbles above the red line or the level ends.",
+                      "Tap the bubble by your helper to swap. Rainbow pops the largest neighboring color group. Bomb clears nearby bubbles. Tap a booster to prepare it, then shoot. Tap again to cancel."]
         panel(width: 342, height: 440, point: CGPoint(x: 195, y: 465), parent: overlay)
         label(titles[tutorialPage], size: 26, point: CGPoint(x: 195, y: 632), parent: overlay)
         if tutorialPage == 3 {
@@ -4929,6 +5109,10 @@ private extension FestivalScene {
     }
 
     internal func handleMenu(_ incomingNames: [String]) {
+        if menuKind == "settings", incomingNames.contains("about") {
+            requestAbout?()
+            return
+        }
         if ["title", "festival-hub", "collection"].contains(menuKind) {
             if incomingNames.contains("nav-play") { if menuKind != "title" { showTitle() }; return }
             if incomingNames.contains("nav-collection") { if menuKind != "collection" { showCollection() }; return }
@@ -5125,7 +5309,7 @@ private extension FestivalScene {
         }
         if names.contains("saved-progress") { showSavedProgress(); return }
         if names.contains("save-now") {
-            saveCheckpoint()
+            saveCheckpoint(writeSnapshot: false)
             let saved = profiles.persistActive()
             if saved { progress.markSaved() }
             showSavedProgress(message: saved ? "Backup saved on this iPhone." : "Backup could not be confirmed. Check your iPhone’s free storage.")
@@ -5205,8 +5389,7 @@ private extension FestivalScene {
                 if let host = FestivalHost.all.first(where: { $0.area == selectedQuest.area }) { progress.markMet(host) }
             }
             let saved = progress.checkpoint
-            if let next = progress.adventure.nextLevel(selectedQuest, unlockedLevel: progress.unlockedLevel,
-                                                       savedLevel: saved?.challenge == true ? nil : saved?.level) {
+            if let next = progress.adventure.nextLevel(selectedQuest, unlockedLevel: progress.unlockedLevel, saved: saved) {
                 level = next; challengeMode = false
                 showLevelBriefing(restoring: saved?.level == next && saved?.challenge != true)
             }

@@ -118,7 +118,7 @@ final class JourneyMapTests: XCTestCase {
             scene.handleMenu(scene.interactionNames(at: button.convert(.zero, to: scene)))
         }
         try tap("all-levels")
-        try tap("area-festival")
+        try tap("nav-festival")
         XCTAssertNil(scene.childNode(withName: "//map-extras"))
         try tap("nav-play")
         try tap("all-levels")
@@ -126,7 +126,7 @@ final class JourneyMapTests: XCTestCase {
         try tap("briefing-back")
         XCTAssertNotNil(scene.childNode(withName: "//level-grid"))
         XCTAssertNil(scene.childNode(withName: "//quest-parcels"))
-        scene.handleMenu(["area-festival"])
+        scene.handleMenu(["nav-festival"])
         scene.handleMenu(["festival-quests"])
         scene.handleMenu(["quest-parcels"])
         scene.handleMenu(["quest-dialogue-back"])

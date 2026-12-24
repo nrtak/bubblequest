@@ -36,6 +36,60 @@ enum FestivalMotion {
                         queueAlpha: smooth((elapsed - 0.40) / 0.16))
     }
 
+    enum ShotWarning { case normal, low, critical }
+
+    static func warning(for shots: Int) -> ShotWarning {
+        shots <= 2 ? .critical : shots <= 5 ? .low : .normal
+    }
+
+    static let swapDuration: TimeInterval = 0.25
+    static let helpDelay: TimeInterval = 0.55
+
+    struct SwapPose {
+        let incoming: CGPoint
+        let outgoing: CGPoint
+        let incomingScale: CGFloat
+        let outgoingScale: CGFloat
+    }
+
+    static func swapPose(at fraction: CGFloat, socket: CGPoint) -> SwapPose {
+        let u = smooth(fraction)
+        let dx = (socket.x - queuePosition.x) * u
+        let dy = (socket.y - queuePosition.y) * u
+        // Lift both paths clear of the upper corner of the shots counter.
+        let arc = 4 * u * (1 - u)
+        return SwapPose(incoming: CGPoint(x: queuePosition.x + dx, y: queuePosition.y + dy + 60 * arc),
+                        outgoing: CGPoint(x: socket.x - dx, y: socket.y - dy + 14 * arc),
+                        incomingScale: queueScale + (1 - queueScale) * u,
+                        outgoingScale: 1 - (1 - queueScale) * u)
+    }
+
+    // Resample by distance along the actual path. An extra wall vertex must not
+    // shift the spacing or leave a dot under the bounce marker.
+    static func guideDots(_ flight: BubbleFlight) -> [CGPoint] {
+        guard let first = flight.points.first, let last = flight.points.last else { return [] }
+        var previous = first
+        var remaining = 40.0
+        var dots: [CGPoint] = []
+        for point in flight.points.dropFirst() {
+            let length = BubbleGeometry.distance(previous, point)
+            guard length > 0 else { continue }
+            while remaining <= length {
+                let u = remaining / length
+                let p = BubblePoint(x: previous.x + (point.x - previous.x) * u,
+                                    y: previous.y + (point.y - previous.y) * u)
+                if BubbleGeometry.distance(p, last) > 26 &&
+                    !flight.bounces.contains(where: { BubbleGeometry.distance(p, $0) < 12 }) {
+                    dots.append(CGPoint(x: p.x, y: p.y))
+                }
+                remaining += 17
+            }
+            remaining -= length
+            previous = point
+        }
+        return dots
+    }
+
     static func handwheel(from current: CGFloat, toward target: CGFloat, delta: TimeInterval) -> CGFloat {
         let dt = CGFloat(min(1.0 / 30, max(0, delta)))
         let distance = target - current

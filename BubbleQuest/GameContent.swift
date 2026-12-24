@@ -399,7 +399,7 @@ enum GameSetting: String, CaseIterable {
     var title: String {
         switch self {
         case .music: return "Music"
-        case .effects: return "Sounds"
+        case .effects: return "Sound effects"
         case .vibration: return "Vibration"
         case .guide: return "Aim guide"
         case .contrast: return "High contrast"
@@ -510,12 +510,26 @@ final class GameProgress {
         defaults.set(true, forKey: "buddyWelcomed-\(buddy.id)")
         markSaved()
     }
-    var soundMuted: Bool { !enabled(.music) && !enabled(.effects) }
-    func toggleSound() {
-        let mute = !soundMuted
-        defaults.set(!mute, forKey: GameSetting.music.rawValue)
-        defaults.set(!mute, forKey: GameSetting.effects.rawValue)
+    var soundMuted: Bool {
+        (!enabled(.music) || musicVolume == 0) && (!enabled(.effects) || effectsVolume == 0)
     }
+
+    func toggleSound() {
+        if soundMuted {
+            defaults.removeObject(forKey: "allAudioMuted")
+            // Older saves and players who turned both rows off have no audible mix to restore.
+            if soundMuted {
+                for setting in [GameSetting.music, .effects] {
+                    defaults.set(true, forKey: setting.rawValue)
+                    let music = setting == .music
+                    if volumeStep(music: music) == 0 { changeVolume(music: music, by: music ? 2 : 3) }
+                }
+            }
+        } else {
+            defaults.set(true, forKey: "allAudioMuted")
+        }
+    }
+
     func lives(for index: Int, challenge: Bool = false, now: Date = Date()) -> LevelLives {
         let key = "levelLives-\(index)" + (challenge ? "-challenge" : "")
         let saved = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(LevelLives.self, from: $0) }
@@ -642,7 +656,8 @@ final class GameProgress {
     }
 
     func enabled(_ setting: GameSetting) -> Bool {
-        (defaults.object(forKey: setting.rawValue) as? Bool) ?? (setting != .contrast && setting != .leftHand)
+        if (setting == .music || setting == .effects) && defaults.bool(forKey: "allAudioMuted") { return false }
+        return (defaults.object(forKey: setting.rawValue) as? Bool) ?? (setting != .contrast && setting != .leftHand)
     }
     func volumeStep(music: Bool) -> Int { min(5, max(0, defaults.object(forKey: music ? "musicVolume" : "effectsVolume") as? Int ?? (music ? 2 : 3))) }
     func changeVolume(music: Bool, by delta: Int) { defaults.set(min(5, max(0, volumeStep(music: music) + delta)), forKey: music ? "musicVolume" : "effectsVolume") }
@@ -650,7 +665,14 @@ final class GameProgress {
     var effectsVolume: Float { Float(volumeStep(music: false)) / 5 }
 
     func toggle(_ setting: GameSetting) {
-        defaults.set(!enabled(setting), forKey: setting.rawValue)
+        let turnOn = !enabled(setting)
+        if (setting == .music || setting == .effects) && defaults.bool(forKey: "allAudioMuted") {
+            // Raising one muted row must leave the other row silent.
+            let other: GameSetting = setting == .music ? .effects : .music
+            defaults.set(false, forKey: other.rawValue)
+            defaults.removeObject(forKey: "allAudioMuted")
+        }
+        defaults.set(turnOn, forKey: setting.rawValue)
     }
 
     // Keep the most recent win until its lantern is actually shown, even across launches.

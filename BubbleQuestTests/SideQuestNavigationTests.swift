@@ -188,7 +188,7 @@ final class SideQuestNavigationTests: XCTestCase {
         for level in 0..<6 { progress.recordVictory(index: level, score: 100, stars: 1) }
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         scene.didMove(to: SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)))
-        scene.handleMenu(["all-levels"]); scene.handleMenu(["area-festival"]); scene.handleMenu(["festival-quests"])
+        scene.handleMenu(["all-levels"]); scene.handleMenu(["nav-festival"]); scene.handleMenu(["festival-quests"])
         let map = try XCTUnwrap(scene.childNode(withName: "//quest-parcels")?.parent)
         let cards = map.children.compactMap { $0 as? SKShapeNode }.filter { $0.name?.hasPrefix("quest-") == true }
         for (index, card) in cards.enumerated() {
@@ -209,7 +209,7 @@ final class SideQuestNavigationTests: XCTestCase {
             let decoration = try XCTUnwrap(quest.decoration)
             XCTAssertTrue(reward.text?.contains(decoration.title) == true)
             let later = try XCTUnwrap(scene.childNode(withName: "//quest-dialogue-back"))
-            XCTAssertTrue(later.children.compactMap { $0 as? SKLabelNode }.contains { $0.text == "Maybe later" })
+            XCTAssertTrue(later.children.compactMap { $0 as? SKLabelNode }.contains { $0.text == "Back to quests" })
             scene.handleMenu(["quest-dialogue-back"])
             XCTAssertNotNil(scene.childNode(withName: "//quest-" + id), "Leaving a quest keeps its map branch available")
         }
@@ -231,7 +231,7 @@ final class SideQuestNavigationTests: XCTestCase {
         for level in 0..<6 { progress.recordVictory(index: level, score: 100, stars: 1) }
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         scene.didMove(to: SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)))
-        scene.handleMenu(["all-levels"]); scene.handleMenu(["area-festival"]); scene.handleMenu(["festival-quests"])
+        scene.handleMenu(["all-levels"]); scene.handleMenu(["nav-festival"]); scene.handleMenu(["festival-quests"])
         scene.handleMenu(["quest-parcels"])
         scene.handleMenu(["quest-accept"]); scene.handleMenu(["briefing-play"])
         XCTAssertTrue(profiles.makeProgress().hasMet(FestivalHost.all[0]))
@@ -241,7 +241,7 @@ final class SideQuestNavigationTests: XCTestCase {
         adventure.chooseStyle(2, for: quest)
         // Reload progress as the game does when selecting a player.
         scene.handleMenu(["home"]); scene.handleMenu(["profile-picker"]); scene.handleMenu(["player-original"]); scene.handleMenu(["briefing-play"])
-        scene.handleMenu(["all-levels"]); scene.handleMenu(["area-festival"]); scene.handleMenu(["festival-quests"])
+        scene.handleMenu(["all-levels"]); scene.handleMenu(["nav-festival"]); scene.handleMenu(["festival-quests"])
         if scene.childNode(withName: "//quest-parcels") != nil { scene.handleMenu(["quest-parcels"]) }
         XCTAssertNotNil(scene.childNode(withName: "//quest-style-2"))
         XCTAssertEqual(profiles.makeProgress().adventure.style(quest), 2)

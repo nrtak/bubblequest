@@ -76,11 +76,13 @@ enum FestivalStyle {
         }
     }
 
+    static let revealDuration: TimeInterval = 0.18
+
     static func reveal(_ node: SKNode, quiet: Bool = FestivalStyle.quiet) {
         node.removeAction(forKey: "interface-reveal")
         guard !quiet else { node.alpha = 1; return }
         node.alpha = 0.15
-        let fade = SKAction.fadeIn(withDuration: 0.18); fade.timingMode = .easeOut
+        let fade = SKAction.fadeIn(withDuration: revealDuration); fade.timingMode = .easeOut
         node.run(fade, withKey: "interface-reveal")
     }
 

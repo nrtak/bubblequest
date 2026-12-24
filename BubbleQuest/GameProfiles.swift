@@ -94,7 +94,7 @@ final class GameProfiles {
         return true
     }
 
-    private static let preferences = Set(["muted", "musicVolume", "effectsVolume"]).union(GameSetting.allCases.map(\.rawValue))
+    private static let preferences = Set(["muted", "allAudioMuted", "musicVolume", "effectsVolume"]).union(GameSetting.allCases.map(\.rawValue))
     private static let saveKeys = preferences.union(["starRatingVersion", "courtyardLegacySouvenirs", "courtyardProgressVersion", "unlockedCompanions", "festivalCollection", "unlockedLevel", "unfinishedPuzzle", "pendingLanternWin", "lastSaved", "tutorialSeen", "firstMatchLearned", "selectedAnimal", "selectedHuman", "festivalAdventure", "festivalActivities"])
     private static let savePrefixes = ["levelLives-", "layoutHistory-", "levelResults-", "stars-", "bestScore-", "attempts-", "lastWon-", "lastRemaining-", "buddyWelcomed-", "learned-", "challenge-", "neighborMet-", "hostMet-"]
 

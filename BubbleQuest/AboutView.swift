@@ -86,7 +86,7 @@ struct AboutView: View {
         Entry(title: "Which bubbles match?",
               text: "Match three or more of the same color. Look at the center symbol, even when a bubble has a small quest badge. Drop a group by popping the bubbles that connect it to the top. Keep hanging bubbles above the red line."),
         Entry(title: "How do I swap or use a booster?",
-              text: "Tap the bubble beside your animal helper to swap it with the loaded one. Tap Rainbow or Bomb to prepare it, then shoot. Tap it again to cancel. Rainbow pops the largest neighboring color group. Bomb clears nearby bubbles."),
+              text: "Tap the bubble beside your animal helper to swap it with the loaded one. Hold Rainbow or Bomb to see what it does. Tap to select it, then shoot. Tap it again to cancel. Rainbow pops the largest neighboring color group. Bomb clears nearby bubbles."),
         Entry(title: "How do I help Hana?",
               text: "After clearing level 3, open Festival in the first area and choose Side quests. Accept Hana’s delivery. Pop or drop a tagged bubble and win the puzzle. Do this in three market puzzles. Side quests are optional."),
         Entry(title: "Where do my rewards go?",

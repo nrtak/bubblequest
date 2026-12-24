@@ -46,7 +46,7 @@ final class FestivalRoadMomentTests: XCTestCase {
         scene.handleMenu(["start-adventure"])
         for area in LevelCatalog.areas.indices {
             scene.showLevelPage(area: area)
-            scene.handleMenu(["area-festival"])
+            scene.handleMenu(["nav-festival"])
             XCTAssertNotNil(scene.childNode(withName: "//project-construction-stage-4"))
             XCTAssertNil(scene.childNode(withName: "//map-route"))
             XCTAssertNil(scene.childNode(withName: "//continue-stop"))

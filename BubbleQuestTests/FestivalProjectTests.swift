@@ -101,7 +101,7 @@ final class FestivalProjectTests: XCTestCase {
         }) { scene, profiles in
             let before = profiles.makeProgress().adventure.rainbowGifts
             scene.showLevelPage(area: 10)
-            scene.handleMenu(["area-festival"])
+            scene.handleMenu(["nav-festival"])
             scene.handleMenu(["festival-progress"])
             XCTAssertNotNil(scene.childNode(withName: "//project-continue"))
             scene.handleMenu(["project-continue"])
@@ -187,7 +187,7 @@ final class FestivalProjectTests: XCTestCase {
             for (area, feature) in [(1, "pinwheels"), (2, "lanternWalk"), (3, "picnic"), (7, "kites")] {
                 scene.handleMenu(["start-adventure"])
                 scene.showLevelPage(area: area)
-                scene.handleMenu(["area-festival"])
+                scene.handleMenu(["nav-festival"])
                 scene.handleMenu(["festival-progress"])
                 let display = try XCTUnwrap(scene.childNode(withName: "//project-story-illustration"))
                 let frame = display.calculateAccumulatedFrame()
@@ -300,7 +300,7 @@ final class FestivalProjectTests: XCTestCase {
     @MainActor
     func testProjectProgressReturnsToMapBeforeRegularLevelSelection() throws {
         try withScene { scene, profiles in
-            scene.handleMenu(["all-levels"]); scene.handleMenu(["area-festival"])
+            scene.handleMenu(["all-levels"]); scene.handleMenu(["nav-festival"])
             let header = try XCTUnwrap(scene.childNode(withName: "//festival-progress"))
             XCTAssertTrue(scene.interactionNames(at: header.position).contains("festival-progress"))
             scene.handleMenu(["festival-progress"])
@@ -355,7 +355,7 @@ final class FestivalProjectTests: XCTestCase {
             try withScene(configure: { progress in
                 for index in 0..<clears { progress.recordVictory(index: index, score: 100, stars: 1) }
             }) { scene, profiles in
-                scene.handleMenu(["all-levels"]); scene.handleMenu(["area-festival"])
+                scene.handleMenu(["all-levels"]); scene.handleMenu(["nav-festival"])
                 let visit = try XCTUnwrap(scene.childNode(withName: "//festival-hub"))
                 let resident = try XCTUnwrap(visit.childNode(withName: "//visit-portrait-" + host) as? SKSpriteNode)
                 let crop = try XCTUnwrap(resident.parent as? SKCropNode)
@@ -446,7 +446,7 @@ final class FestivalProjectTests: XCTestCase {
             for index in 0..<42 { progress.recordVictory(index: index, score: 120, stars: 2) }
         }) { scene, profiles in
             scene.handleMenu(["all-levels"]); scene.handleMenu(["area-prev"])
-            scene.handleMenu(["area-festival"])
+            scene.handleMenu(["nav-festival"])
             XCTAssertNotNil(scene.childNode(withName: "//project-construction-stage-4"))
             scene.handleMenu(["home"]); scene.openCurrentPuzzleFromWelcome()
             let card = try XCTUnwrap(scene.childNode(withName: "//level-briefing-card"))
@@ -584,7 +584,7 @@ final class FestivalProjectTests: XCTestCase {
             XCTAssertEqual(title("festival-quests"), "Side quests")
             XCTAssertFalse(profiles.makeProgress().adventure.hasPendingReward(quest))
             XCTAssertEqual(profiles.makeProgress().adventure.availableSpins, spins)
-            scene.handleMenu(["home"]); scene.handleMenu(["all-levels"]); scene.handleMenu(["area-festival"])
+            scene.handleMenu(["home"]); scene.handleMenu(["all-levels"]); scene.handleMenu(["nav-festival"])
             XCTAssertNil(scene.childNode(withName: "//pavilion-lantern-unlit"))
             XCTAssertNotNil(scene.childNode(withName: "//pavilion-lantern-lit"))
             let home = try XCTUnwrap(scene.childNode(withName: "//festival-hub"))
@@ -692,7 +692,7 @@ final class FestivalProjectTests: XCTestCase {
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
         if progress.currentLevel / LevelCatalog.levelsPerArea == 1 {
-            scene.handleMenu(["all-levels"]); scene.handleMenu(["area-festival"])
+            scene.handleMenu(["all-levels"]); scene.handleMenu(["nav-festival"])
         }
         try check(scene, profiles)
     }

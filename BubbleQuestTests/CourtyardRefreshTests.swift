@@ -107,20 +107,35 @@ final class CourtyardRefreshTests: XCTestCase {
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 320, height: 568))
         view.presentScene(scene); defer { view.presentScene(nil) }
-        scene.handleMenu(["all-levels"]); scene.handleMenu(["area-festival"])
-        XCTAssertNil(scene.childNode(withName: "//continue-stop"))
-        scene.handleMenu(["nav-play"]); scene.handleMenu(["all-levels"])
+        func tap(_ name: String) throws {
+            let button = try XCTUnwrap(scene.childNode(withName: "//" + name))
+            let hits = scene.interactionNames(at: button.convert(.zero, to: scene))
+            XCTAssertTrue(hits.contains(name))
+            scene.handleMenu(hits)
+        }
+        try tap("all-levels")
+        try tap("area-prev")
+        try tap("nav-festival")
+        XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
+        try tap("nav-collection")
+        try tap("all-levels")
         let grid = try XCTUnwrap(scene.childNode(withName: "//level-grid"))
-        let festival = try XCTUnwrap(grid.childNode(withName: "area-festival"))
+        XCTAssertNotNil(grid.childNode(withName: "level-0"), "Keep the browsed area across tabs")
+        XCTAssertNil(grid.childNode(withName: "area-festival"))
+        let replay = try XCTUnwrap(grid.childNode(withName: "replay-open"))
         let panel = try XCTUnwrap((grid as? SKShapeNode)?.path)
-        XCTAssertTrue(panel.boundingBox.contains(festival.frame))
+        XCTAssertTrue(panel.boundingBox.contains(replay.frame))
         let tiles = grid.children.filter { $0.name == "locked" || $0.name?.hasPrefix("level-") == true }
         XCTAssertEqual(tiles.count, 20)
-        for tile in tiles { XCTAssertLessThan(festival.frame.maxY, tile.frame.minY) }
-        XCTAssertTrue(scene.interactionNames(at: festival.convert(.zero, to: scene)).contains("area-festival"))
-        let home = try XCTUnwrap(scene.childNode(withName: "//home"))
-        XCTAssertLessThan(home.frame.maxY, grid.frame.minY)
-        scene.handleMenu(["home"])
+        for tile in tiles { XCTAssertLessThan(replay.frame.maxY, tile.frame.minY) }
+        let tabs = try ["nav-play", "all-levels", "nav-festival", "nav-collection"].map {
+            try XCTUnwrap(scene.childNode(withName: "//" + $0))
+        }
+        for tab in tabs { XCTAssertLessThan(tab.frame.maxY, grid.frame.minY) }
+        for (left, right) in zip(tabs, tabs.dropFirst()) { XCTAssertLessThan(left.frame.maxX, right.frame.minX) }
+        try tap("all-levels")
+        XCTAssertTrue(scene.childNode(withName: "//level-grid") === grid)
+        try tap("nav-play")
         XCTAssertNotNil(scene.childNode(withName: "//start-continue"))
     }
 

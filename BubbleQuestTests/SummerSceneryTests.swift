@@ -49,7 +49,7 @@ final class SummerSceneryTests: XCTestCase {
         scene.handleMenu(["start-adventure"])
         for area in LevelCatalog.areas.indices {
             scene.showLevelPage(area: area)
-            scene.handleMenu(["area-festival"])
+            scene.handleMenu(["nav-festival"])
             XCTAssertNil(scene.childNode(withName: "//friends"))
             XCTAssertNotNil(scene.childNode(withName: "//neighbors"))
             let tab = try XCTUnwrap(scene.childNode(withName: "//nav-collection"))

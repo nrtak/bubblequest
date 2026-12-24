@@ -141,8 +141,7 @@ final class FestivalActivitiesTests: XCTestCase {
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
         scene.handleMenu(["start-adventure"])
-        scene.handleMenu(["area-festival"]); scene.handleMenu(["daily-open"])
-        scene.handleMenu(["daily-play"])
+        scene.handleMenu(["nav-festival"]); scene.handleMenu(["daily-open"])
         XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
         scene.launchShot(angle: 0)
         XCTAssertNil(scene.childNode(withName: "//flying-bubble"))
@@ -158,5 +157,17 @@ final class FestivalActivitiesTests: XCTestCase {
         XCTAssertEqual(restored.lives(for: 0).available, 5)
         XCTAssertEqual(restored.lives(for: 0, challenge: true).available, 5)
         XCTAssertEqual(restored.attempts(0), 0)
+
+        scene.setActive(true)
+        scene.showGameMenu()
+        XCTAssertEqual(scene.childNode(withName: "//game-map")?.accessibilityLabel, "Back to festival")
+        scene.handleMenu(["game-map"])
+        XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
+        scene.handleMenu(["daily-open"])
+        XCTAssertEqual(scene.childNode(withName: "//briefing-play")?.accessibilityLabel, "Resume")
+        scene.handleMenu(["briefing-back"])
+        XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
+        XCTAssertEqual(profiles.makeProgress().checkpoint?.score, 123)
+        XCTAssertEqual(profiles.makeProgress().activities.checkpoint(for: daily)?.shotsFired, 1)
     }
 }

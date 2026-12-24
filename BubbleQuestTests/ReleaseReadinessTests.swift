@@ -4,7 +4,7 @@ import SpriteKit
 
 final class ReleaseReadinessTests: XCTestCase {
     func testActivityMenusKeepMapMusicBeforeGameplayStarts() {
-        for menu in ["daily-puzzle", "festival-garden"] {
+        for menu in ["level-briefing", "festival-garden"] {
             for area in [0, 4, 7, 10] {
                 for challenge in [false, true] {
                     XCTAssertEqual(FestivalAudio.track(menu: menu, area: area, challenge: challenge), "music-map")
@@ -34,15 +34,22 @@ final class ReleaseReadinessTests: XCTestCase {
         XCTAssertTrue(profiles.makeProgress().enabled(.music))
         profiles.makeProgress().changeVolume(music: true, by: -1)
         let guestVolume = profiles.makeProgress().musicVolume
+        profiles.makeProgress().toggleSound()
         XCTAssertTrue(profiles.persistActive())
 
         let reopened = GameProfiles(registry: defaults, directory: directory, namespace: suite)
         XCTAssertEqual(reopened.active.id, guest.id)
+        XCTAssertTrue(reopened.makeProgress().soundMuted)
         XCTAssertEqual(reopened.makeProgress().musicVolume, guestVolume)
         XCTAssertTrue(reopened.select("original"))
         XCTAssertFalse(reopened.makeProgress().enabled(.music))
         XCTAssertTrue(reopened.makeProgress().enabled(.effects))
         XCTAssertEqual(reopened.makeProgress().effectsVolume, effectsVolume)
+        XCTAssertTrue(reopened.select(guest.id))
+        XCTAssertTrue(reopened.makeProgress().soundMuted)
+        reopened.makeProgress().toggleSound()
+        XCTAssertTrue(reopened.makeProgress().enabled(.music))
+        XCTAssertEqual(reopened.makeProgress().musicVolume, guestVolume)
     }
 
     @MainActor

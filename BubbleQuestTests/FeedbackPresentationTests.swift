@@ -54,7 +54,7 @@ final class FeedbackPresentationTests: XCTestCase {
     }
 
     @MainActor
-    private func withTargetPuzzle(targets: Set<Cell>, goalKind: PuzzleObjective = .ceiling, level: Int = 17, cleared: Int = 17, challenge: Bool = false, shots: Int = 20, color: Int = 0, start: Bool = true, bottomRow: Int = 0, rackOffset: Double = 0, started: Bool = false, check: (FestivalScene, GameProfiles) throws -> Void) throws {
+    private func withTargetPuzzle(targets: Set<Cell>, goalKind: PuzzleObjective = .ceiling, level: Int = 17, cleared: Int = 17, challenge: Bool = false, shots: Int = 20, color: Int = 0, start: Bool = true, bottomRow: Int = 0, rackOffset: Double = 0, started: Bool = false, fired: Int? = nil, check: (FestivalScene, GameProfiles) throws -> Void) throws {
         let suite = "Feedback-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
@@ -67,7 +67,7 @@ final class FeedbackPresentationTests: XCTestCase {
         for row in 0...bottomRow { board.bubbles[Cell(row: row, column: 7)] = 1 }
         progress.save(GameCheckpoint(level: level, board: board, shots: shots, score: 0, current: color, next: 1,
                                      bag: [1], rainbow: 1, bomb: 1, play: QuestPlay(), challenge: challenge, ceilingOffset: rackOffset,
-                                     shotsFired: (started || rackOffset > 0) ? 1 : 0, goal: PuzzleGoal(kind: goalKind, targets: targets)))
+                                     shotsFired: fired ?? ((started || rackOffset > 0) ? 1 : 0), goal: PuzzleGoal(kind: goalKind, targets: targets)))
         let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
         let view = SKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         view.presentScene(scene); defer { view.presentScene(nil) }
@@ -101,6 +101,46 @@ final class FeedbackPresentationTests: XCTestCase {
     }
 
     @MainActor
+    func testGuideWarnsAtDangerLineAndClearsWarningForSafeAim() throws {
+        let target = Cell(row: 0, column: 3)
+        try withTargetPuzzle(targets: [target], bottomRow: 8, rackOffset: 36) { scene, profiles in
+            let before = try XCTUnwrap(profiles.makeProgress().checkpoint)
+            let low = CGPoint(x: 342, y: 361)
+            scene.updateAim(low)
+            let words = try XCTUnwrap(scene.childNode(withName: "//aim-outcome")?.children.first as? SKLabelNode)
+            XCTAssertEqual(words.text, "Crosses danger line")
+            scene.updateAim(CGPoint(x: 195, y: 500))
+            XCTAssertNotEqual(words.text, "Crosses danger line")
+            XCTAssertEqual(profiles.makeProgress().checkpoint?.shots, before.shots)
+            scene.updateAim(low)
+            scene.releaseAim(at: low)
+            scene.setActive(false)
+            XCTAssertEqual((scene.childNode(withName: "//danger-line-caption") as? SKLabelNode)?.text, "Limit crossed")
+            XCTAssertNotNil(scene.childNode(withName: "//result"))
+        }
+    }
+
+    @MainActor
+    func testGuideAccountsForNextPressDropUnlessShotWins() throws {
+        let level = LevelCatalog.level(17)
+        let firstDrop = try XCTUnwrap((1...20).first { level.ceilingOffset(after: $0) > 0 })
+        let target = Cell(row: 0, column: 3)
+        try withTargetPuzzle(targets: [target], bottomRow: 9, fired: firstDrop - 1) { scene, profiles in
+            // The lowest bubble is just above the line. An empty ceiling slot
+            // is safe until the press moves, but rescuing the target wins first.
+            scene.updateAim(CGPoint(x: 135, y: 500))
+            let words = try XCTUnwrap(scene.childNode(withName: "//aim-outcome")?.children.first as? SKLabelNode)
+            XCTAssertEqual(words.text, "Crosses danger line")
+            let winningShot = CGPoint(x: 195, y: 500)
+            scene.updateAim(winningShot)
+            XCTAssertNotEqual(words.text, "Crosses danger line")
+            scene.releaseAim(at: winningShot)
+            scene.setActive(false)
+            XCTAssertEqual(profiles.makeProgress().levelResults(17).wins, 1)
+        }
+    }
+
+    @MainActor
     func testFullyLoweredRackStopsCountingTimedDrops() throws {
         for offset in [BubbleGeometry.maximumCeilingOffset - 1, BubbleGeometry.maximumCeilingOffset] {
             try withTargetPuzzle(targets: [Cell(row: 0, column: 7)], rackOffset: offset) { scene, profiles in
@@ -122,7 +162,7 @@ final class FeedbackPresentationTests: XCTestCase {
             scene.showGameMenu()
             let original = try XCTUnwrap(profiles.makeProgress().checkpoint)
             scene.handleMenu(["home"])
-            scene.handleMenu(["all-levels"]); scene.handleMenu(["area-festival"])
+            scene.handleMenu(["all-levels"]); scene.handleMenu(["nav-festival"])
             scene.handleMenu(["nav-play"]); scene.handleMenu(["all-levels"])
             scene.handleMenu(["level-1"])
             let warning = try XCTUnwrap(scene.childNode(withName: "//replace-warning") as? SKLabelNode)
@@ -539,7 +579,14 @@ final class FeedbackPresentationTests: XCTestCase {
                 XCTAssertLessThanOrEqual(distance + radius, CGFloat(BubbleGeometry.radius))
                 scene.launchShot(angle: 0); scene.setActive(false)
                 XCTAssertNotNil(scene.childNode(withName: "//result-objective-icon"))
-                XCTAssertNotNil(scene.childNode(withName: kind == .lanterns ? "//rescue-window" : "//rescue-flight"))
+                if kind == .lanterns {
+                    XCTAssertNotNil(scene.childNode(withName: "//rescue-window"))
+                } else {
+                    let flight = try XCTUnwrap(scene.childNode(withName: "//rescue-flight"))
+                    let result = try XCTUnwrap(scene.childNode(withName: "//result"))
+                    XCTAssertTrue(flight.parent === result.parent)
+                    XCTAssertLessThan(flight.zPosition, result.zPosition)
+                }
             }
         }
     }

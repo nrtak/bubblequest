@@ -133,9 +133,9 @@ final class ActivityReviewTests: XCTestCase {
             XCTAssertTrue(scene.refreshDailyMenuIfNeeded(now: tomorrow))
             XCTAssertFalse(scene.refreshDailyMenuIfNeeded(now: tomorrow))
             // A tap on an outdated card refreshes the card before starting a new puzzle.
-            scene.handleMenu(["daily-play"])
-            XCTAssertNotNil(scene.childNode(withName: "//daily-puzzle-card"))
-            scene.handleMenu(["daily-play"])
+            scene.handleMenu(["briefing-play"])
+            XCTAssertNotNil(scene.childNode(withName: "//level-briefing-card"))
+            XCTAssertNil(scene.childNode(withName: "//daily-play"))
             scene.handleMenu(["briefing-play"])
             XCTAssertFalse(scene.refreshDailyMenuIfNeeded(now: tomorrow))
             XCTAssertNotNil(scene.childNode(withName: "//shots-counter"))
@@ -177,14 +177,18 @@ final class ActivityReviewTests: XCTestCase {
                 XCTAssertEqual(caption.text, alreadyCompleted ? "Today's reward is already collected" : "Rainbow added to your saved boosters")
                 XCTAssertEqual(profiles.makeProgress().adventure.rainbowGifts, 1)
                 XCTAssertEqual(profiles.makeProgress().completedCount, 0)
+                scene.setActive(true)
+                scene.continueAfterResult()
+                XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
+                XCTAssertEqual(scene.childNode(withName: "//daily-open")?.accessibilityValue, "Rainbow earned · Play again")
             }
         }
     }
 
     @MainActor
     private func openDaily(_ scene: FestivalScene) {
-        scene.handleMenu(["start-adventure"]); scene.handleMenu(["area-festival"])
-        scene.handleMenu(["daily-open"]); scene.handleMenu(["daily-play"])
+        scene.handleMenu(["start-adventure"]); scene.handleMenu(["nav-festival"])
+        scene.handleMenu(["daily-open"])
         scene.handleMenu(["briefing-play"])
     }
 

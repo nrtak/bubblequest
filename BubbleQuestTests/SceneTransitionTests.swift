@@ -28,6 +28,75 @@ final class SceneTransitionTests: XCTestCase {
     }
 
     @MainActor
+    func testHoldExplainsWithoutArmingAndSlideOffCancels() throws {
+        try withScene { scene, profiles in
+            let bomb = try XCTUnwrap(scene.childNode(withName: "//bomb"))
+            let rainbow = try XCTUnwrap(scene.childNode(withName: "//rainbow"))
+            let before = try XCTUnwrap(profiles.makeProgress().checkpoint)
+            scene.endBoosterPress("bomb", duration: 0.09, inside: false)
+            XCTAssertFalse(bomb.accessibilityTraits.contains(.selected))
+            scene.endBoosterPress("bomb", duration: FestivalMotion.helpDelay, inside: true)
+            let tip = try XCTUnwrap(scene.childNode(withName: "//control-tip"))
+            XCTAssertTrue(tip.accessibilityLabel?.contains("Bomb") == true)
+            XCTAssertFalse(bomb.accessibilityTraits.contains(.selected))
+            scene.endBoosterPress("bomb", duration: 0.11, inside: true)
+            XCTAssertNil(tip.parent)
+            XCTAssertTrue(bomb.accessibilityTraits.contains(.selected))
+            scene.endBoosterPress("rainbow", duration: 1, inside: true)
+            XCTAssertFalse(rainbow.accessibilityTraits.contains(.selected))
+            XCTAssertTrue(bomb.accessibilityTraits.contains(.selected))
+            scene.showGameMenu()
+            let after = try XCTUnwrap(profiles.makeProgress().checkpoint)
+            XCTAssertEqual(after.shots, before.shots)
+            XCTAssertEqual(after.bomb, before.bomb)
+            XCTAssertEqual(after.rainbow, before.rainbow)
+        }
+    }
+
+    @MainActor
+    func testQuietModeSeatsSwapAndPausingPreservesBothColors() throws {
+        try withScene { scene, profiles in
+            let before = try XCTUnwrap(profiles.makeProgress().checkpoint)
+            scene.updateMotionPreference(quiet: false)
+            scene.selectShotControl("swap-bubble")
+            let queued = try XCTUnwrap(scene.childNode(withName: "//swap-bubble"))
+            let game = try XCTUnwrap(queued.parent)
+            scene.updateMotionPreference(quiet: true)
+            XCTAssertTrue(try XCTUnwrap(game.childNode(withName: "ambient")).isHidden)
+            XCTAssertFalse(game.children.contains { $0.action(forKey: "bubble-swap") != nil })
+            XCTAssertEqual(queued.position, FestivalMotion.queuePosition)
+            XCTAssertTrue(queued.isAccessibilityElement)
+            XCTAssertFalse(try XCTUnwrap(queued.childNode(withName: "swap-icon")).isHidden)
+            scene.showGameMenu()
+            let after = try XCTUnwrap(profiles.makeProgress().checkpoint)
+            XCTAssertEqual(after.currentColor, before.nextColor)
+            XCTAssertEqual(after.nextColor, before.currentColor)
+            XCTAssertEqual(after.shots, before.shots)
+            XCTAssertEqual(after.board?.bubbles, before.board?.bubbles)
+        }
+    }
+
+    @MainActor
+    func testLowBoardMarksOnlyTheBottomRowAndShowsLastShotOnRestore() throws {
+        try withScene(configure: { progress in
+            var board = BubbleBoard()
+            for row in 0...8 { board.bubbles[Cell(row: row, column: 3)] = row % 2 }
+            progress.save(GameCheckpoint(level: 0, board: board, shots: 1, score: 0, current: 0, next: 1,
+                                         bag: [], rainbow: 1, bomb: 1, play: QuestPlay(), shotsFired: 5))
+        }) { scene, _ in
+            let caption = try XCTUnwrap(scene.childNode(withName: "//shots-caption") as? SKLabelNode)
+            XCTAssertEqual(caption.text, "LAST SHOT")
+            var marked: [CGPoint] = []
+            scene.enumerateChildNodes(withName: "//danger-glow") { node, _ in
+                if let parent = node.parent { marked.append(parent.position) }
+            }
+            XCTAssertEqual(marked.count, 1)
+            let point = BubbleGeometry.point(Cell(row: 8, column: 3))
+            XCTAssertEqual(try XCTUnwrap(marked.first).y, point.y, accuracy: 0.01)
+        }
+    }
+
+    @MainActor
     func testOpeningMenuCommitsFlightOnceAndResumeKeepsIt() throws {
         try withScene { scene, profiles in
             let before = try XCTUnwrap(profiles.makeProgress().checkpoint)
@@ -94,7 +163,7 @@ final class SceneTransitionTests: XCTestCase {
         XCTAssertEqual(grid.children.filter { $0.name == "locked" }.count, 19)
         XCTAssertNil(scene.childNode(withName: "//map-route"))
         scene.handleMenu(["home"])
-        scene.handleMenu(["all-levels"]); scene.handleMenu(["area-festival"])
+        scene.handleMenu(["all-levels"]); scene.handleMenu(["nav-festival"])
         XCTAssertNotNil(scene.childNode(withName: "//festival-hub"))
         XCTAssertEqual(scene.childNode(withName: "//daily-open")?.position, CGPoint(x: 195, y: 271))
         XCTAssertNil(scene.childNode(withName: "//map-extras"))
@@ -238,12 +307,12 @@ final class SceneTransitionTests: XCTestCase {
             // A 320pt display scales the 844pt scene to about 67 percent.
             let compact = try XCTUnwrap(scene.view)
             compact.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
-            for name in ["home", "area-festival"] {
+            for name in ["nav-play", "all-levels", "nav-festival", "nav-collection"] {
                 let control = try XCTUnwrap(scene.childNode(withName: "//" + name))
                 let edge = control.convert(CGPoint(x: 0, y: 27), to: scene)
                 XCTAssertTrue(scene.interactionNames(at: edge).contains(name), "Expanded nested target: \(name)")
             }
-            scene.handleMenu(["area-festival"])
+            scene.handleMenu(["nav-festival"])
             scene.handleMenu(["nav-collection"])
             for name in ["friends", "album-open"] {
                 let control = try XCTUnwrap(scene.childNode(withName: "//" + name))
@@ -384,7 +453,7 @@ final class SceneTransitionTests: XCTestCase {
     @MainActor
     func testRepeatedSpinTapsSpendOnlyOneCredit() throws {
         try withScene(configure: { $0.adventure.synchronize(completedLevels: 10) }) { scene, profiles in
-            scene.showGameMenu(); scene.handleMenu(["game-map"]); scene.handleMenu(["area-festival"])
+            scene.showGameMenu(); scene.handleMenu(["game-map"]); scene.handleMenu(["nav-festival"])
             scene.handleMenu(["open-wheel"])
             let wheel = try XCTUnwrap(scene.childNode(withName: "//prize-wheel"))
             scene.handleMenu(["wheel-spin"])
@@ -398,7 +467,7 @@ final class SceneTransitionTests: XCTestCase {
     @MainActor
     func testQuietModeShowsAlreadyDrawnPrizeOnlyOnce() throws {
         try withScene(configure: { $0.adventure.synchronize(completedLevels: 10) }) { scene, profiles in
-            scene.showGameMenu(); scene.handleMenu(["game-map"]); scene.handleMenu(["area-festival"])
+            scene.showGameMenu(); scene.handleMenu(["game-map"]); scene.handleMenu(["nav-festival"])
             scene.handleMenu(["open-wheel"])
             let wheel = try XCTUnwrap(scene.childNode(withName: "//prize-wheel"))
             scene.updateMotionPreference(quiet: false)
@@ -420,7 +489,7 @@ final class SceneTransitionTests: XCTestCase {
     @MainActor
     func testPrizeWheelEarningInstructionsDoNotOverlapSpinButton() throws {
         try withScene(configure: { $0.adventure.synchronize(completedLevels: 5) }) { scene, _ in
-            scene.showGameMenu(); scene.handleMenu(["game-map"]); scene.handleMenu(["area-festival"])
+            scene.showGameMenu(); scene.handleMenu(["game-map"]); scene.handleMenu(["nav-festival"])
             scene.handleMenu(["open-wheel"])
             let spin = try XCTUnwrap(scene.childNode(withName: "//wheel-spin"))
             let overlay = try XCTUnwrap(spin.parent)
@@ -550,8 +619,8 @@ final class SceneTransitionTests: XCTestCase {
             scene.showGameMenu()
             let saved = try XCTUnwrap(profiles.makeProgress().checkpoint)
             let mapButton = try XCTUnwrap(scene.childNode(withName: "//game-map"))
-            let controls = try XCTUnwrap(mapButton.parent).children.filter { ["game-resume", "game-music", "game-map", "game-restart", "settings", "home"].contains($0.name ?? "") }
-            XCTAssertEqual(Set(controls.compactMap(\.name)), Set(["game-resume", "game-music", "settings", "game-map"]))
+            let controls = try XCTUnwrap(mapButton.parent).children.filter { ["game-resume", "quick-sound", "game-map", "game-restart", "settings", "home"].contains($0.name ?? "") }
+            XCTAssertEqual(Set(controls.compactMap(\.name)), Set(["game-resume", "quick-sound", "settings", "game-map"]))
             for (index, control) in controls.enumerated() {
                 for other in controls.dropFirst(index + 1) {
                     XCTAssertFalse(control.calculateAccumulatedFrame().intersects(other.calculateAccumulatedFrame()))
@@ -635,26 +704,56 @@ final class SceneTransitionTests: XCTestCase {
     }
 
     @MainActor
-    func testQuickMusicMuteKeepsEffectsAndTheSamePuzzle() throws {
+    func testQuickMuteSilencesEverythingAndRestoresTheMixAcrossMenus() throws {
         try withScene { scene, profiles in
             let progress = profiles.makeProgress()
             let before = try XCTUnwrap(progress.checkpoint)
-            let effects = progress.enabled(.effects)
-            let volume = progress.volumeStep(music: true)
+            let music = progress.musicVolume, effects = progress.effectsVolume
             scene.showGameMenu()
-            scene.handleMenu(["game-music"])
+            func tapMute(_ title: String) throws {
+                let button = try XCTUnwrap(scene.childNode(withName: "//quick-sound"))
+                XCTAssertEqual(button.accessibilityLabel, title)
+                scene.handleMenu(scene.interactionNames(at: button.convert(.zero, to: scene)))
+            }
+            try tapMute("Mute all")
             XCTAssertFalse(progress.enabled(.music))
-            XCTAssertEqual(progress.enabled(.effects), effects)
-            XCTAssertEqual(progress.volumeStep(music: true), volume)
+            XCTAssertFalse(progress.enabled(.effects))
+            XCTAssertTrue(profiles.makeProgress().soundMuted)
             XCTAssertEqual(progress.checkpoint?.board?.bubbles, before.board?.bubbles)
-            scene.handleMenu(["game-music"])
+            scene.handleMenu(["settings"])
+            try tapMute("Unmute")
             XCTAssertTrue(progress.enabled(.music))
-            progress.changeVolume(music: true, by: -5)
-            scene.showGameMenu()
-            scene.handleMenu(["game-music"])
-            XCTAssertGreaterThan(progress.musicVolume, 0)
-            XCTAssertEqual(progress.enabled(.effects), effects)
+            XCTAssertTrue(progress.enabled(.effects))
+            XCTAssertEqual(progress.musicVolume, music)
+            XCTAssertEqual(progress.effectsVolume, effects)
+            scene.handleMenu(["volume-music-0"])
+            try tapMute("Mute all")
+            XCTAssertTrue(progress.soundMuted)
+            scene.handleMenu(["back"])
+            try tapMute("Unmute")
+            XCTAssertFalse(progress.enabled(.music))
+            XCTAssertTrue(progress.enabled(.effects))
+            try tapMute("Mute all")
+            scene.handleMenu(["settings"])
+            scene.handleMenu(["volume-music-4"])
+            XCTAssertTrue(progress.enabled(.music))
+            XCTAssertFalse(progress.enabled(.effects))
+            XCTAssertEqual(progress.volumeStep(music: true), 4)
         }
+    }
+
+    func testUnmuteRestoresAudibleDefaultsForTwoZeroVolumes() throws {
+        let suite = "SilentProfile-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let progress = GameProgress(defaults: defaults)
+        progress.changeVolume(music: true, by: -5)
+        progress.changeVolume(music: false, by: -5)
+        XCTAssertTrue(progress.soundMuted)
+        progress.toggleSound()
+        XCTAssertGreaterThan(progress.musicVolume, 0)
+        XCTAssertGreaterThan(progress.effectsVolume, 0)
+        XCTAssertFalse(progress.soundMuted)
     }
 
 }

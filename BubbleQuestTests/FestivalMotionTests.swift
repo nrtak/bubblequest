@@ -3,6 +3,59 @@ import SpriteKit
 @testable import BubbleQuest
 
 final class FestivalMotionTests: XCTestCase {
+    func testSwapClearsTheOtherBubbleAndEndsAtBothSockets() {
+        let queue = FestivalMotion.queuePosition
+        let socket = CGPoint(x: BubbleGeometry.origin.x, y: BubbleGeometry.origin.y)
+        let start = FestivalMotion.swapPose(at: 0, socket: socket)
+        XCTAssertEqual(start.incoming, queue)
+        XCTAssertEqual(start.outgoing, socket)
+        for step in 0...100 {
+            let pose = FestivalMotion.swapPose(at: CGFloat(step) / 100, socket: socket)
+            let distance = hypot(pose.incoming.x - pose.outgoing.x, pose.incoming.y - pose.outgoing.y)
+            XCTAssertGreaterThan(distance, CGFloat(BubbleGeometry.radius) * (pose.incomingScale + pose.outgoingScale))
+            // The housing has a one-point border around x 143...247 and y 106...146.
+            for (center, scale) in [(pose.outgoing, pose.outgoingScale), (pose.incoming, pose.incomingScale)] {
+                let gap = hypot(max(0, 142 - center.x), max(0, center.y - 147))
+                XCTAssertGreaterThan(gap, 22 * scale)
+            }
+        }
+        let end = FestivalMotion.swapPose(at: 1, socket: socket)
+        XCTAssertEqual(end.incoming, socket)
+        XCTAssertEqual(end.incomingScale, 1)
+        XCTAssertEqual(end.outgoing, queue)
+        XCTAssertEqual(end.outgoingScale, FestivalMotion.queueScale, accuracy: 0.001)
+    }
+
+    func testGuideSpacingIsIndependentOfFlightSamplesAndLeavesMarkersClear() {
+        let start = BubblePoint(x: 120, y: 176)
+        let bounce = BubblePoint(x: BubbleGeometry.flightLeft, y: 176)
+        let end = BubblePoint(x: bounce.x, y: 304)
+        let sparse = BubbleFlight(points: [start, bounce, end], landing: nil, bounces: [bounce])
+        let dense = BubbleFlight(points: [start, start, BubblePoint(x: 80, y: 176), bounce,
+                                           BubblePoint(x: bounce.x, y: 201), end], landing: nil, bounces: [bounce])
+        let dots = FestivalMotion.guideDots(sparse)
+        let subdivided = FestivalMotion.guideDots(dense)
+        XCTAssertEqual(dots.count, subdivided.count)
+        for (a, b) in zip(dots, subdivided) {
+            XCTAssertEqual(a.x, b.x, accuracy: 0.001)
+            XCTAssertEqual(a.y, b.y, accuracy: 0.001)
+        }
+        XCTAssertEqual(dots.first, CGPoint(x: 80, y: 176))
+        XCTAssertTrue(dots.contains { $0.y > bounce.y })
+        for dot in dots {
+            XCTAssertGreaterThanOrEqual(hypot(Double(dot.x) - bounce.x, Double(dot.y) - bounce.y), 12)
+            XCTAssertGreaterThan(hypot(Double(dot.x) - end.x, Double(dot.y) - end.y), 26)
+        }
+    }
+
+    func testCounterWarningsIncludeBothBoundariesAndReverseAfterRefunds() {
+        XCTAssertEqual(FestivalMotion.warning(for: 6), .normal)
+        XCTAssertEqual(FestivalMotion.warning(for: 5), .low)
+        XCTAssertEqual(FestivalMotion.warning(for: 2), .critical)
+        XCTAssertEqual(FestivalMotion.warning(for: 0), .critical)
+        XCTAssertEqual(FestivalMotion.warning(for: 3), .low)
+    }
+
     func testTossBeginsAtQueueAndSeatsAtFullSize() {
         let socket = CGPoint(x: 195, y: 176)
         let start = FestivalMotion.toss(at: 0, into: socket)

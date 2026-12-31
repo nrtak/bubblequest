@@ -41,6 +41,7 @@ final class FestivalGlassTests: XCTestCase {
             XCTAssertEqual(host.artworkCount, 1)
             let panel = try XCTUnwrap(scene.childNode(withName: "//start-continue") as? SKShapeNode)
             XCTAssertEqual(panel.fillColor.cgColor.alpha, 0)
+            XCTAssertNil(panel.fillTexture, "Native glass draws the button surface")
             XCTAssertNotNil(scene.childNode(withName: "//welcome-player") as? SKLabelNode)
             XCTAssertNotNil(scene.childNode(withName: "//title-illustration") as? SKSpriteNode)
             XCTAssertTrue(scene.interactionNames(at: CGPoint(x: 109, y: 748)).contains("profile-picker"))
@@ -92,7 +93,7 @@ final class FestivalGlassTests: XCTestCase {
             XCTAssertFalse(host.isPresentingGlass); XCTAssertEqual(host.surfaceCount, 0); XCTAssertEqual(host.artworkCount, 0)
             scene.handleMenu(["home"]); scene.refreshGlassPresentation()
             let panel = try XCTUnwrap(scene.childNode(withName: "//start-continue") as? SKShapeNode)
-            XCTAssertNil(panel.fillTexture)
+            XCTAssertNotNil(panel.fillTexture, "Classic buttons restore their shaded finish")
             var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
             XCTAssertTrue(panel.fillColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha))
             var expectedR: CGFloat = 0, expectedG: CGFloat = 0, expectedB: CGFloat = 0, expectedA: CGFloat = 0
@@ -110,6 +111,9 @@ final class FestivalGlassTests: XCTestCase {
             XCTAssertTrue(profiles.makeProgress().enabled(.glass))
             let note = scene.childNode(withName: "//glass-override-note") as? SKLabelNode
             XCTAssertEqual(note?.text, "Paused by High contrast")
+            let mute = try XCTUnwrap(scene.childNode(withName: "//quick-sound") as? SKShapeNode)
+            XCTAssertNil(mute.fillTexture, "High contrast removes the normal shading")
+            XCTAssertEqual(mute.fillColor.cgColor.alpha, 1)
             scene.handleMenu(["setting-highContrastEnabled"]); scene.refreshGlassPresentation()
             XCTAssertTrue(host.isPresentingGlass)
             XCTAssertNil(scene.childNode(withName: "//glass-override-note"))

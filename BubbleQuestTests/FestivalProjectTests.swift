@@ -298,6 +298,27 @@ final class FestivalProjectTests: XCTestCase {
     }
 
     @MainActor
+    func testHomeAndFestivalShareProgressAndKeepRensIntroduction() throws {
+        try withScene(configure: { progress in
+            for index in 0..<20 { progress.recordVictory(index: index, score: 100, stars: 1) }
+        }) { scene, profiles in
+            let header = try XCTUnwrap(scene.childNode(withName: "//festival-progress"))
+            let festival = try XCTUnwrap(header.childNode(withName: "festival-lights"))
+            scene.handleMenu(["nav-play"])
+            let home = try XCTUnwrap(scene.childNode(withName: "//festival-lights"))
+            XCTAssertEqual(home.children.map { $0.name }, festival.children.map { $0.name })
+            XCTAssertEqual(home.accessibilityLabel, festival.accessibilityLabel)
+            XCTAssertTrue(home.accessibilityLabel?.contains("0 of 20") == true)
+            scene.handleMenu(["start-continue"])
+            XCTAssertNotNil(scene.childNode(withName: "//briefing-story-portrait"))
+            let words = try XCTUnwrap(scene.childNode(withName: "//briefing-story-line") as? SKLabelNode)
+            XCTAssertTrue(words.text?.contains("Ren") == true)
+            XCTAssertNil(profiles.makeProgress().checkpoint)
+            XCTAssertNil(scene.childNode(withName: "//puzzle-coach"))
+        }
+    }
+
+    @MainActor
     func testProjectProgressReturnsToMapBeforeRegularLevelSelection() throws {
         try withScene { scene, profiles in
             scene.handleMenu(["all-levels"]); scene.handleMenu(["nav-festival"])

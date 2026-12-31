@@ -6,6 +6,20 @@ enum FestivalMotion {
     static let queueScale: CGFloat = 0.85
     static let tossDuration: TimeInterval = 0.56
 
+    // The model settles immediately. Keep even the longest wave and fall
+    // within the next toss so the player never has to wait for the effects.
+    static func popDelay(from impact: Cell, to match: Cell, quiet: Bool) -> TimeInterval {
+        guard !quiet else { return 0 }
+        let distance = BubbleGeometry.distance(BubbleGeometry.point(impact), BubbleGeometry.point(match))
+        return min(0.075, distance / (BubbleGeometry.radius * 2) * 0.022)
+    }
+
+    static let fallDuration: TimeInterval = 0.42
+
+    static func fallDelay(index: Int, quiet: Bool) -> TimeInterval {
+        quiet ? 0 : 0.08 + Double(min(6, max(0, index))) * 0.008
+    }
+
     struct TossPose {
         let position: CGPoint
         let scale: CGFloat

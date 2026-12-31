@@ -6,6 +6,7 @@ import UIKit
 enum FestivalStyle {
     enum Material: Equatable { case panel, wood, lacquer, brass, reward }
     static let ink = UIColor(red: 0.16, green: 0.21, blue: 0.32, alpha: 1)
+    static let paper = UIColor(red: 1, green: 0.97, blue: 0.89, alpha: 1)
     static let cream = UIColor(red: 1, green: 0.94, blue: 0.79, alpha: 1)
     static let brass = UIColor(red: 0.90, green: 0.73, blue: 0.43, alpha: 1)
     static let coral = UIColor(red: 0.96, green: 0.40, blue: 0.33, alpha: 1)
@@ -25,13 +26,28 @@ enum FestivalStyle {
         min(16, height * 0.28)
     }
 
-    static func finishControl(_ node: SKShapeNode, color: UIColor, selected: Bool = false) {
-        node.fillTexture = nil
+    static func finishControl(_ node: SKShapeNode, color: UIColor, selected: Bool = false, highContrast: Bool = false) {
+        node.fillTexture = (highContrast || UIAccessibility.isDarkerSystemColorsEnabled) ? nil : satin
         node.fillColor = color
         node.strokeColor = selected ? selection : UIColor.white.withAlphaComponent(0.30)
         node.lineWidth = selected ? 2.5 : 1
         node.isAntialiased = true
     }
+
+    // Keep the small white type on a consistent, gently shaded face. The glass
+    // renderer substitutes the system material and restores this texture on exit.
+    private static let satin: SKTexture = {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1; format.opaque = true
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 64), format: format).image { renderer in
+            let colors = [UIColor.white.cgColor, UIColor(white: 0.96, alpha: 1).cgColor,
+                          UIColor(white: 0.85, alpha: 1).cgColor] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.55, 1]) {
+                renderer.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: 64), options: [])
+            }
+        }
+        return SKTexture(image: image)
+    }()
 
     private static let smooth = texture(wood: false)
     private static let grain = texture(wood: true)

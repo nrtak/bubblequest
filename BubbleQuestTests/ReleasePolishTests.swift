@@ -132,6 +132,41 @@ final class ReleasePolishTests: XCTestCase {
     }
 
     @MainActor
+    func testFinaleTeachesItsSpecialOnceAndOnlyAfterPlay() throws {
+        for index in [19, 59, 99, 179, 219] {
+            let event = try XCTUnwrap(FestivalEvent.forLevel(index))
+            let kind = try XCTUnwrap(event.specials.values.first)
+            let suite = "FinaleLesson-\(UUID().uuidString)"
+            let defaults = UserDefaults(suiteName: suite)!
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+            defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: directory) }
+            let profiles = GameProfiles(registry: defaults, directory: directory, namespace: suite)
+            let progress = profiles.makeProgress()
+            progress.recordVictory(index: index - 1, score: 100, stars: 1)
+            progress.tutorialSeen = true
+            // A prior build could save the route tip without its bubble lesson.
+            if index == 219 { progress.learnObstacle("festival-event-\(index)") }
+            let scene = FestivalScene(size: CGSize(width: 390, height: 844), profiles: profiles)
+            let view = SKView(frame: CGRect(x: 0, y: 0, width: 375, height: 667))
+            view.presentScene(scene); defer { view.presentScene(nil) }
+            scene.showLevelPage(area: index / LevelCatalog.levelsPerArea)
+            scene.handleMenu(["level-\(index)"])
+            let summary = try XCTUnwrap(scene.childNode(withName: "//briefing-objective-summary") as? SKLabelNode)
+            let text = try XCTUnwrap(summary.text)
+            XCTAssertEqual(text.components(separatedBy: event.retryTip).count - 1, 1)
+            if kind.previewHint != event.retryTip { XCTAssertFalse(text.contains(kind.previewHint)) }
+            scene.handleMenu(["briefing-back"])
+            XCTAssertFalse(progress.hasLearned(kind))
+            scene.handleMenu(["level-\(index)"])
+            scene.handleMenu(["briefing-play"])
+            XCTAssertTrue(progress.hasLearned(kind))
+            XCTAssertNil(scene.childNode(withName: "//special-ready"))
+            XCTAssertNotNil(scene.childNode(withName: "//quest-objective"))
+            XCTAssertEqual(progress.checkpoint?.shotsFired, 0)
+        }
+    }
+
+    @MainActor
     func testParadeRouteAndWoodRemovalAreAcknowledgedIndependently() throws {
         for knowsRoute in [false, true] {
             for knowsRemoval in [false, true] {

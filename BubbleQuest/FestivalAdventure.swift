@@ -14,10 +14,11 @@ struct FestivalQuest {
     var decoration: GardenDecoration? {
         GardenDecoration.allCases.first { $0.questID == id }
     }
-    var rewardSummary: String {
+    var rewardItem: String {
         let item = decoration?.title ?? "Garden decoration"
-        return item + (id == "toy" ? " + Star Pin" : "") + " + 1 wheel spin"
+        return item + (id == "toy" ? " + Star Pin" : "")
     }
+    var rewardSummary: String { rewardItem + " + 1 wheel spin" }
 
     // The symbol and instruction share the same step as the board marker.
     func instruction(step: Int) -> String {

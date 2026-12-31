@@ -573,6 +573,47 @@ final class SceneTransitionTests: XCTestCase {
     }
 
     @MainActor
+    func testBothMarketRewardsCanBeOpenedInEitherOrderBeforeCelebrating() throws {
+        let quests = FestivalQuest.all.filter { $0.area == 0 }
+        XCTAssertEqual(quests.count, 2)
+        for first in quests {
+            let second = try XCTUnwrap(quests.first { $0.id != first.id })
+            try withScene(configure: { progress in
+                for i in 0..<19 { progress.recordVictory(index: i, score: 100, stars: 1) }
+                for quest in quests { progress.adventure.accept(quest, unlockedLevel: 19) }
+                let play = QuestPlay(collected: Set(quests.map(\.id)))
+                for i in 0..<2 { progress.adventure.recordWin(level: i, play: play, completedLevels: 19) }
+                let board = BubbleBoard(bubbles: [Cell(row: 0, column: 3): 0, Cell(row: 0, column: 4): 0])
+                progress.save(GameCheckpoint(level: 19, board: board, shots: 8, score: 0, current: 0, next: 0,
+                                             bag: [0], rainbow: 1, bomb: 1, play: play, goal: PuzzleGoal()))
+            }) { scene, profiles in
+                scene.launchShot(angle: 0)
+                scene.setActive(false); scene.setActive(true)
+                let detail = try XCTUnwrap(scene.childNode(withName: "//result-detail") as? SKLabelNode)
+                for quest in quests { XCTAssertTrue(detail.text?.contains(quest.rewardItem) == true) }
+                XCTAssertTrue(scene.childNode(withName: "//result-score")?.accessibilityLabel?.contains("+3 spins") == true)
+                scene.handleMenu(["result-next"])
+                for quest in quests {
+                    XCTAssertTrue(scene.childNode(withName: "//quest-" + quest.id)?.accessibilityValue?.contains("New reward") == true)
+                }
+                scene.handleMenu(["quest-" + first.id])
+                XCTAssertFalse(profiles.makeProgress().adventure.hasPendingReward(first))
+                XCTAssertTrue(profiles.makeProgress().adventure.hasPendingReward(second))
+                scene.handleMenu(["quest-garden"])
+                XCTAssertEqual(scene.childNode(withName: "//activity-back")?.accessibilityLabel, "Back to quests")
+                scene.handleMenu(["activity-back"])
+                scene.handleMenu(["quest-" + second.id])
+                XCTAssertFalse(profiles.makeProgress().adventure.hasPendingReward(second))
+                scene.handleMenu(["quest-dialogue-back"])
+                XCTAssertEqual(scene.childNode(withName: "//quest-back")?.accessibilityLabel, "See the celebration")
+                scene.handleMenu(["quest-back"])
+                XCTAssertNotNil(scene.childNode(withName: "//project-continue"))
+                XCTAssertEqual(profiles.makeProgress().adventure.availableSpins, 6)
+            }
+        }
+    }
+
+    @MainActor
     func testQuestRewardTakesPriorityOverASimultaneousCharacterUnlock() throws {
         let suite = "QuestAndBuddy-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
@@ -595,6 +636,12 @@ final class SceneTransitionTests: XCTestCase {
         scene.setActive(false); scene.setActive(true)
         XCTAssertTrue(profiles.makeProgress().adventure.completed(quest))
         XCTAssertNotNil(profiles.makeProgress().pendingBuddy)
+        let earned = try XCTUnwrap(scene.childNode(withName: "//result-detail") as? SKLabelNode)
+        XCTAssertTrue(earned.text?.contains(quest.rewardItem) == true)
+        XCTAssertFalse(earned.text?.contains("spin") == true)
+        XCTAssertNotNil(scene.childNode(withName: "//result-earned/result-reward-art"))
+        let score = try XCTUnwrap(scene.childNode(withName: "//result-score") as? SKLabelNode)
+        XCTAssertTrue(score.text?.contains("+2 spins") == true)
         scene.handleMenu(["result-next"]); scene.handleMenu(["briefing-play"])
         XCTAssertNotNil(scene.childNode(withName: "//quest-style-0"))
         XCTAssertNil(scene.childNode(withName: "//buddy-choose"))
@@ -610,6 +657,8 @@ final class SceneTransitionTests: XCTestCase {
         XCTAssertNotNil(scene.childNode(withName: "//project-continue"))
         scene.handleMenu(["project-continue"])
         XCTAssertNil(scene.childNode(withName: "//quest-style-0"))
+        XCTAssertNil(scene.childNode(withName: "//buddy-choose"))
+        XCTAssertNotNil(scene.childNode(withName: "//briefing-play"))
     }
 
     @MainActor

@@ -3,6 +3,23 @@ import SpriteKit
 @testable import BubbleQuest
 
 final class FestivalMotionTests: XCTestCase {
+    func testRippleStartsAtImpactAndFallsFinishBeforeTheNextToss() {
+        let start = Cell(row: 0, column: 0)
+        let near = Cell(row: 0, column: 1)
+        let far = Cell(row: 8, column: 7)
+        let first = FestivalMotion.popDelay(from: start, to: start, quiet: false)
+        let second = FestivalMotion.popDelay(from: start, to: near, quiet: false)
+        let last = FestivalMotion.popDelay(from: start, to: far, quiet: false)
+        XCTAssertEqual(first, 0)
+        XCTAssertGreaterThan(second, first)
+        XCTAssertGreaterThan(last, second)
+        XCTAssertLessThan(last, FestivalMotion.fallDelay(index: 0, quiet: false))
+        XCTAssertLessThan(FestivalMotion.fallDelay(index: 99, quiet: false) + FestivalMotion.fallDuration,
+                          FestivalMotion.tossDuration)
+        XCTAssertEqual(FestivalMotion.popDelay(from: start, to: far, quiet: true), 0)
+        XCTAssertEqual(FestivalMotion.fallDelay(index: 12, quiet: true), 0)
+    }
+
     func testSwapClearsTheOtherBubbleAndEndsAtBothSockets() {
         let queue = FestivalMotion.queuePosition
         let socket = CGPoint(x: BubbleGeometry.origin.x, y: BubbleGeometry.origin.y)

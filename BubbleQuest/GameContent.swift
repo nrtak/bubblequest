@@ -502,8 +502,21 @@ final class GameProgress {
     var currentLevel: Int { checkpoint?.level ?? unlockedLevel }
     var lastSaved: Date? { defaults.object(forKey: "lastSaved") as? Date }
     func markSaved() { defaults.set(Date(), forKey: "lastSaved") }
-    var pendingBuddy: Companion? {
-        Companion.all.first { ($0.unlockAfter > 0 || $0.unlockQuest != nil) && unlocked($0) && !defaults.bool(forKey: "buddyWelcomed-\($0.id)") }
+    var pendingTeammates: [Companion] {
+        let candidates = Companion.all.filter {
+            ($0.unlockAfter > 0 || $0.unlockQuest != nil) && !defaults.bool(forKey: "buddyWelcomed-\($0.id)")
+        }
+        guard !candidates.isEmpty else { return [] }
+        let completed = completedCount
+        let legacy = Set(defaults.stringArray(forKey: "unlockedCompanions") ?? [])
+        return candidates.filter { unlocked($0, completed: completed, legacy: legacy) }
+    }
+    var pendingBuddy: Companion? { pendingTeammates.first }
+    func acknowledgeTeamPage(_ kind: Companion.Kind) {
+        let seen = pendingTeammates.filter { $0.kind == kind }
+        guard !seen.isEmpty else { return }
+        for member in seen { defaults.set(true, forKey: "buddyWelcomed-\(member.id)") }
+        markSaved()
     }
     func welcome(_ buddy: Companion) {
         guard unlocked(buddy) else { return }
